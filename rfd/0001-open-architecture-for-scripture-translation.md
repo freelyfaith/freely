@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.9"
+revision: "0.9.1"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.9 |
+| Revision | 0.9.1 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -49,6 +49,15 @@ The opportunity is to address four distinct problems:
 4. **Trustworthy change.** The ability to correct an error or reconsider a governing translation decision, identify affected passages, and publish a traceable revision without losing the history of earlier decisions.
 
 A public-domain English text addresses the first problem. It does not necessarily solve the other three. Conversely, a transparent translation methodology is incomplete if the resulting translation cannot be freely reused.
+
+#### Two risks that draft generation alone cannot resolve
+
+A seemingly straightforward approach is to have an AI model draft from the original languages, repeat a draft–critique–revision loop until the result appears satisfactory, and publish the resulting text under an open license. Two risks deserve particular attention even when the initial prompt contains only ancient-language source material:
+
+- **Iterative error amplification.** A critic that begins with an earlier draft or its persuasive rationale can inherit the same mistaken grammatical analysis, theological assumption or unsupported reading. Models may share training data and systematic errors. Successive passes can produce increasingly fluent, consistent and confident wording while retaining or amplifying the original defect. Some revisions genuinely improve fidelity; the question is when and under what conditions. Agreement or convergence is not evidence of that improvement. We therefore propose independent source-first observations, qualified human judgments and measurement of the full revision trajectory against comparable alternatives (§7.4–7.5 and §10.3.1).
+- **Unestablished independent creation and reuse rights.** A pretrained model may have encountered modern copyrighted translations and reproduce distinctive expression from them, even when asked to translate directly from Hebrew, Aramaic or Greek. Ancient source material and a modern edition or translation of it are different rights objects. Familiar or source-constrained wording may overlap legitimately; similarity alone does not demonstrate copying, and dissimilarity does not establish independent creation. Attaching CC0 or another open license to generated output does not establish the necessary rights. We therefore propose source-first drafting with documented exposure, operation-specific clearance of inputs and comparison materials, independent originality review when warranted, and compatible rights for the actual release (§9).
+
+These are separate risks: a source-faithful rendering may still raise a rights question, and a lawfully reusable rendering may still be inaccurate. Neither more model iterations nor a permissive licensing declaration resolves both. Freely aims to make fidelity and lawful reuse independently examinable through evidence, accountable decisions and reproducible provenance, rather than assume them from the method of generation. These are motivations and research questions, not claims that another translation or workflow has failed.
 
 ### 1.2 Existing work deserves recognition
 
@@ -852,6 +861,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
+- **0.9.1 — December 28, 2026:** Make the motivating risks of iterative error amplification and unestablished independent creation and reuse rights explicit; the underlying verification and licensing proposals are unchanged.
 - **0.9 — December 28, 2026:** Align the architecture with RFD 0002's effective authority, exact selection, scoped impact and dependency-specific re-review; distinguish qualified blockers from ordinary inquiries, specify human rehearsal and adversarial qualification, and establish source-first drafting, operation-specific rights and originality controls. No source edition, licensing grant or scholarly policy is adopted by this revision.
 - **0.8.1 — December 28, 2026:** Clarify two remaining Stage A references to match the one-primary-profile pilot and scoped second-profile rehearsal. No substantive change.
 - **0.8 — December 28, 2026:** Bound Stage A to a feasible reviewer workload with one primary profile, one seed per case and two A/B rounds, reusing artifacts across demonstrations; reserve the expanded iteration matrix, repeated seeds, controls and ablations for Stage B.
