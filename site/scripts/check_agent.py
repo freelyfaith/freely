@@ -145,6 +145,14 @@ def check_agent(root, repo, config, require_fixture=False):
             require("license" not in doc and "datePublished" not in doc, f"{ident} JSON-LD implies rights or release")
         require(all(t == "application/ld+json" for t in head.script_types), "Agent metadata introduced executable script")
 
+    brief_url = url("brief/")
+    brief = json.loads(asset(brief_url + "index.json").read_text())
+    brief_md = asset(brief_url + "index.md").read_bytes()
+    require(brief["kind"] == "page" and not {"rfd", "status", "revision"} & brief.keys(), "Brief mislabeled as RFD")
+    require(brief["markdown_sha256"] == hashlib.sha256(brief_md).hexdigest(), "Brief Markdown digest mismatch")
+    require(brief_url + "index.md" in llms, "Brief missing from agent index")
+    require(all(p["canonical_url"] != brief_url for p in records) and brief_url not in full, "Brief duplicated in RFD-only catalog/full context")
+
     if require_fixture:
         # A non-RFD page has working alternate representations but must not be
         # presented as a Discussion-stage proposal or enter the proposal catalog.

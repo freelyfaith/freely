@@ -8,6 +8,8 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 
 ## Start here
 
+- [Founding brief (two-page introduction)](site/content/brief.md)
+
 - [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9.1, Request for Discussion)
 - [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.2, Request for Discussion)
 - [Contribution and review guidelines](CONTRIBUTING.md)
@@ -18,7 +20,7 @@ The founding proposal is open for substantive critique once the repository is pu
 
 ## Local site
 
-The site at `./site` is a minimal [Hugo](https://gohugo.io/) project. The RFDs in `./rfd` are the proposal source of truth, mounted as Hugo content. No theme, JavaScript dependencies, accounts or backend are required.
+The site at `./site` is a minimal [Hugo](https://gohugo.io/) project. The RFDs in `./rfd` are the proposal source of truth, mounted as Hugo content. The short founding brief lives in `site/content/brief.md` and is print-styled for a two-page introduction. No theme, JavaScript dependencies, accounts or backend are required.
 
 Use Hugo **0.173.2** (the version pinned for CI):
 
