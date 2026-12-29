@@ -70,7 +70,7 @@ def audit_private_terms(denylist):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--denylist-file", type=Path, help="Optional untracked private policy, one literal per line, outside repository")
-    parser.add_argument("--require-fixture", action="store_true", help="Require temporary second RFD and ordinary page")
+    parser.add_argument("--require-fixture", action="store_true", help="Require temporary temporary RFD and ordinary page")
     args = parser.parse_args()
 
     with (SITE / "hugo.toml").open("rb") as f:
@@ -144,12 +144,12 @@ def main():
     require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" in rfd.links, "RFD 0001 source link missing")
 
     if args.require_fixture:
-        fixture_path = ROOT / "rfd/0002/index.html"
-        require(fixture_path in pages, "Second RFD fixture not built")
+        fixture_path = ROOT / "rfd/9999/index.html"
+        require(fixture_path in pages, "Temporary RFD fixture not built")
         fixture = pages[fixture_path]
-        require(f"{repository_url}/blob/main/rfd/0002-ci-fixture.md" in fixture.links, "Second RFD must link its own file")
-        require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" not in fixture.links, "Second RFD inherited first RFD's source link")
-        require("Second RFD fixture" in " ".join(fixture.content), "Second RFD page is incomplete")
+        require(f"{repository_url}/blob/main/rfd/9999-ci-fixture.md" in fixture.links, "Temporary RFD must link its own file")
+        require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" not in fixture.links, "Temporary RFD inherited first RFD's source link")
+        require("Temporary RFD fixture" in " ".join(fixture.content), "Temporary RFD page is incomplete")
         page_path = ROOT / "about-fixture/index.html"
         require(page_path in pages, "Ordinary page fixture not built")
         ordinary = pages[page_path]

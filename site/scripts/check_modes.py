@@ -1,4 +1,4 @@
-"""Test both preview and publication mode with a second RFD and an ordinary page, without changing the working tree."""
+"""Test both preview and publication mode with a temporary RFD and an ordinary page, without changing the working tree."""
 from pathlib import Path
 import re
 import shutil
@@ -9,13 +9,13 @@ import tempfile
 SITE = Path(__file__).resolve().parents[1]
 REPO = SITE.parent
 FIXTURE = """---
-rfd: "0002"
-title: Second RFD fixture
+rfd: "9999"
+title: Temporary RFD fixture
 status: Discussion
 revision: "0.1"
-url: "/rfd/0002/"
+url: "/rfd/9999/"
 ---
-# Second RFD fixture
+# Temporary RFD fixture
 
 ## Fixture heading
 
@@ -40,7 +40,7 @@ def main():
         candidate = Path(dest)
         shutil.copytree(SITE, candidate / "site", ignore=shutil.ignore_patterns("public", ".hugo_build.lock", ".hugo_cache", "__pycache__", "resources"))
         shutil.copytree(REPO / "rfd", candidate / "rfd")
-        fixture = candidate / "rfd/0002-ci-fixture.md"
+        fixture = candidate / "rfd/9999-ci-fixture.md"
         if fixture.exists():
             raise RuntimeError("Fixture path already exists")
         fixture.write_text(FIXTURE, encoding="utf-8")
@@ -60,7 +60,7 @@ def main():
                 shutil.rmtree(output)
             subprocess.run(["hugo", "--source", str(candidate / "site"), "--gc", "--minify"], check=True)
             subprocess.run([sys.executable, str(candidate / "site/scripts/check_build.py"), "--require-fixture"], check=True)
-        print("Both preview and publication modes passed for all pages, including a second RFD and an ordinary page.")
+        print("Both preview and publication modes passed for all pages, including a temporary RFD and an ordinary page.")
 
 
 if __name__ == "__main__":

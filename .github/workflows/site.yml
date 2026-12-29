@@ -34,5 +34,5 @@ jobs:
           hugo --source site --gc --minify
       - name: Verify output
         run: python3 site/scripts/check_build.py
-      - name: Verify preview and publication modes with RFD and ordinary page fixtures
+      - name: Verify preview and publication modes with temporary RFD and ordinary page fixtures
         run: python3 site/scripts/check_modes.py

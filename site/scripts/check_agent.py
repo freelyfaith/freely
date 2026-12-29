@@ -96,7 +96,7 @@ def check_agent(root, repo, config, require_fixture=False):
     require(len(records) == len(sources), "Catalog omits or duplicates an RFD")
     require([record["rfd"] for record in records] == sorted(sources), "Catalog RFD identifiers or order differ from source")
     if require_fixture:
-        require("0002" in sources, "Second RFD discovery fixture missing")
+        require("9999" in sources, "Temporary RFD discovery fixture missing")
 
     for record in records:
         ident = record["rfd"]

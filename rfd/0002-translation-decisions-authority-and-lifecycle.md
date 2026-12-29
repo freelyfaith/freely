@@ -1,0 +1,289 @@
+---
+rfd: "0002"
+title: Translation Decisions, Authority, and Lifecycle
+status: Discussion
+revision: "0.1"
+project: Freely
+url: "/rfd/0002/"
+date: 2026-12-28
+---
+
+# RFD 0002 — Translation Decisions, Authority, and Lifecycle
+
+**A proposed executable contract for applying, questioning, changing and requalifying translation decisions.**
+
+| Field | Value |
+| --- | --- |
+| Status | Request for Discussion |
+| Revision | 0.1 |
+| Depends on | [RFD 0001 — An Open Architecture for Scripture Translation](/rfd/0001/), especially §§3.3, 4, 5.2–5.3, 7–10 |
+| Decision sought | Authorize a bounded engineering rehearsal of the lifecycle, subject to eventual scholarly and governance approval |
+| Scope | Shared evidence, edition-specific translation decisions, applicability, review, dependency impact and release integrity |
+
+> This RFD proposes a workflow, not a ratified editorial policy or a decision about the meaning of a passage. Every actor, approval, source ID, scope set, rendering label and impact count in the worked examples is hypothetical or constructed for testing. No scholar or tradition is represented by the examples.
+
+## 1. The problem and operating principles
+
+A translation is the product of successive acts of judgment. A glossary captures preferred terms, but not necessarily the reason, authority, scope, admissible alternatives, exceptions, history or downstream consequences of a judgment. Requiring every future contributor to reconstruct those judgments from English text, correspondence, prompts or model weights loses the institutional understanding that made them possible.
+
+Freely proposes that a translation decision be an attributable, versioned commitment. It can be discovered before work begins, applied only within its scope, questioned in light of evidence and reconsidered without silently rewriting earlier editions. An AI agent can retrieve evidence, propose applicability, draft a change, identify a conflict or raise a question. It cannot grant authority or approve Scripture.
+
+Establish four different facts: (1) what evidence and analyses are available and their review status; (2) what policy currently governs a particular assignment; (3) whether exact proposed text satisfies its source and governing policy; and (4) whether independently qualified artifacts may be compiled and released together. Neither agreement across models, high embedding similarity, adoption of a policy nor a merged pull request establishes all four. The goal is accountable scholarly work, not a computational replacement for it.
+
+Start with a deterministic evaluator, immutable records and ordinary review packets. No graph database, hosted AI service, production identity system, vector index or new review application is necessary to prototype the lifecycle.
+
+## 2. Roles and the initial authority boundary
+
+The eventual governance charter must define appointments, qualifications, conflicts of interest, appeal and removal. The following is a proposed bootstrap for Stage A, not an appointment of actual reviewers:
+
+| Role | May do | May not do by virtue of this role |
+| --- | --- | --- |
+| Project convenor | Invite consenting reviewers, record provisional scoped appointments with qualifications, coordinate logistics | Ratify linguistic analysis or an edition policy because they founded or maintain the project |
+| Source / linguistic reviewer | Confirm spans, analyses, admissible alternatives, materiality and applicability within demonstrated expertise | Dictate an unrelated edition's editorial preference or release an edition |
+| Edition steward | Adopt, retain, supersede or withdraw decisions within granted scope; authorize impact disposition | Make unsupported readings admissible by policy; bypass required independent scholarly review |
+| Translation contributor, human or agent | Propose analyses, decisions, renderings, evidence, questions and corrections | Grant themselves authority or adopt a policy or approve a rendering as an agent |
+| Rendering reviewer, qualified human | Judge exact candidate text, alignment and governing dependencies | Treat an adopted policy or generic assent as rendering approval |
+| Release custodian | Assemble and verify a manifest and authorize publication after all required approvals and rights checks | Override a blocking finding or missing review |
+| Record custodian | Record externally received review with authenticated reviewer confirmation of the packet | Impersonate the reviewer or convert silence into approval |
+
+A provisional appointment has an immutable ID, appointing authority, person ID, role, profile/language/source or passage scope, consent and qualification reference, effective interval and revocation record. The founder may convene and provisionally appoint consenting qualified participants; ownership does not grant scholarly authority. Agents are identified separately from humans. Roles may overlap where appropriate, but materially contested decisions and independent source/rendering reviews require the separate qualified reviewers established in RFD 0001. A grant limitation cannot be bypassed by changing labels.
+
+Check actor identity, active grant and scope at each disposition. Revocation blocks future acts; it does not silently erase historical facts or approvals. Open a correction inquiry if a prior act was invalid. Stage A uses simulated identities until qualified people consent; fixture grants are not recognized outside the rehearsal.
+
+## 3. Records and identity
+
+Each record has a stable logical ID; changed payloads get immutable revisions. For the prototype use canonical UTF-8 JSON with sorted keys, explicit canonical list ordering, no ambiguous numeric representations and SHA-256 over the payload. Distinguish logical identity, revision reference and digest. An approval references the exact digest and dependencies, never merely a mutable branch or ID. Evidence links include pinned source snapshot and span.
+
+| Record | Required fields beyond ID/revision/digest |
+| --- | --- |
+| AuthorityGrant | Actor, role, scope, issuer, grant/revocation events, qualification/consent reference |
+| SourceSnapshot / Occurrence | Source identity/digest, span/token ID and offsets, reference mapping, rights |
+| Analysis | Source spans, observations, contextual claim, evidence, alternatives, uncertainty, qualified review state |
+| DecisionProposal | Profile, rule key, required/permitted action, rationale, evidence/analysis refs, scope claim, relation refs, exceptions, reopening conditions, author |
+| ApplicabilityManifest | Proposal revision, profile, source snapshot, declared universe, retrieval/query method, included/excluded/unresolved occurrence IDs with reasons and qualified confirmer |
+| ImpactPlan | Base governance snapshot, exact proposal/scope, old/new resolved refs per occurrence, affected artifact IDs and paths, tiers, unknowns, reviewer estimate, proposed effective boundary |
+| PolicyDecision / GovernanceSnapshot | Adopted proposal/scope/plan; steward disposition, required source reviews; predecessor and immutable active revision set |
+| Question / Reconsideration | Subject revision, passage, evidence and alleged condition/conflict, reporter, responsible authority, disposition, exact retained/superseded reference |
+| Rendering / Review | Source/analysis/alignment refs, actual text/artifact digest, profile, applicable decision refs, review disposition, actor/grant/evidence, exact dependency manifest |
+| Requalification / ReleaseManifest | Artifact and old/new dependency bindings, impact disposition, checks and fresh human approval or explicit carry-forward, declared scope and frozen object digests |
+
+Use a separate rule key for each policy dimension (e.g. divine-name convention, textual-base policy, capitalization). A rendering can depend on several rules. A policy proposition and its rationale are distinct fields; searching the rationale cannot create a new rule. Refines, excepts, conflicts and supersedes are explicit revision-bound relationships, not vector similarity or prompt order.
+
+Illustrative transition event (references must be digest-bound in operational records):
+
+```yaml
+event_id: event.fixture.001
+expected_governance: g.fixture.0
+type: adopt_policy
+actor: fixture.steward
+grant: fixture.grant.steward@1
+proposal: decision.fixture.gen-1-2@1
+applicability: scope.fixture.gen-1-2@1
+impact: impact.fixture.gen-1-2@1
+scholarly_reviews: [review.fixture.scope@1, review.fixture.materiality@1]
+resulting_governance: g.fixture.1
+```
+
+Persist authorized transitions append-only, with expected-head checks; atomically advance the effective snapshot only after validation. Concurrent proposals evaluated against a different head require recomputation, not silent last-writer-wins. Timestamps are audit context, not priority.
+
+## 4. Lifecycle and transitions
+
+### 4.1 Policy decisions
+
+A reconsideration request is a separate object. An accepted request is not a new active policy revision. Distinguish the proposal's disposition from effective governance state.
+
+| State | Command / preconditions | Outcome | Authority |
+| --- | --- | --- | --- |
+| Proposed | Revise exact payload | New proposed revision; retain prior immutable proposal | Contributor |
+| Proposed / deferred | Reject or defer with reason | Not governing | Scoped steward |
+| Proposed / deferred | Adopt exact proposal, confirmed applicability, required source review and current impact plan | Adopted in new governance snapshot; now effective for new work | Scoped steward |
+| Adopted | Request reconsideration citing evidence/condition | Open request; decision unchanged | Identified contributor |
+| Open request | Accept or decline with reason | Accepted for inquiry / declined; decision unchanged | Scoped steward |
+| Accepted inquiry | Retain following required review | Record retained outcome against active revision; no new governance snapshot | Scoped steward with required qualified review |
+| Accepted inquiry | Supersede by adopting reviewed successor | Atomically close inquiry and replace prior effective revision; preserve history | Scoped steward with required qualified review |
+| Adopted | Suspend affected scope for blocking concern or withdraw through review | Affected work blocked until valid successor or authorized resolution; no automatic fallback | Scoped steward with required qualified review |
+
+A rejected/deferred proposal is not an instruction. A retained outcome cannot reactivate an inactive revision. Withdrawal or suspension must not silently fall back to another rule. A material finding can block affected new work/release even while a prior decision remains historically visible or effective for unaffected work. Public correction/withdrawal procedures remain those of RFD 0001 §8; previous immutable artifacts are never overwritten.
+
+### 4.2 Analyses and renderings have independent lifecycles
+
+An analysis is proposed, accepted within evidence limits, challenged, superseded or rejected by the appropriate source reviewer. Competing admissible analyses may coexist. An edition steward can select within admissible evidence, not make an analysis true by adoption.
+
+A rendering is an exact proposed artifact. Qualified reviews may request changes, reject, defer or approve that revision. Corrections create a new revision. Valid current approvals make a rendering eligible for release verification, not automatically published. A material dependency change marks the current binding stale; historical approval remains attributable to the earlier binding. Reviewed rendering text does not become a broader rule.
+
+Model findings and retrieval results retain provenance and never transition into human states through repetition or voting.
+
+## 5. Applicability: from relevance to governing scope
+
+The unit of scope is a profile, source snapshot and source occurrence. A rule may specify a contextual sense, literary form, textual tradition or passage set, but this description is not itself executable proof of applicability.
+
+1. Declare the universe (source snapshot, relevant token/reference universe, profile and coverage limits).
+2. Propose occurrence IDs by exact lexical/morphological query, reference set or recorded retrieval method. Semantic neighbors may expand the candidate set; embeddings are discovery only.
+3. A qualified human checks context and evidence, records included, excluded and unresolved occurrences, and confirms coverage or documents incompleteness. Freeze the manifest.
+4. Bind the exact manifest on adoption. A new source snapshot, revised analysis or newly discovered candidate requires updated review, not inheritance by verse label or vector.
+5. Resolve by exact profile, source identity, occurrence and rule key, then explicit relations. No result may mean no policy applies; unknown required scope or conflict means blocked, not permission to invent a rule.
+
+A confirmer can validate a context-independent set using a reproducible exhaustive predicate and adjudicate exceptions. A contextual sense requires qualified occurrence classification. Preserve coverage and exclusions.
+
+Two policies governing the same dimension in overlapping scope require an authorized explicit refinement, exception or documented compatible disposition. Narrowness is not automatically priority. A refinement or exception must target an active revision, stay within its confirmed scope, satisfy the responsible authority and preserve non-exceptable constraints. Reject cycles, dangling or stale relation refs, unauthorized exceptions and unresolved material conflicts. Another edition's rule is never a fallback.
+
+```text
+resolve(governance_snapshot, profile, source_snapshot, occurrence, rule_key)
+  -> resolved(exact decision refs, scope proof) | no_applicable_policy | blocked(reasons)
+```
+
+No applicable policy is not rendering approval. Obtain the full applicable revision set across occurrences before drafting. Previous rejected proposals, expired authority, other profiles and historical decisions remain inspectable but non-governing.
+
+## 6. Questions, disagreement and deadlock
+
+Attach one durable question to the affected passage, analysis or decision revision, not to an inbox message alone. Include exact observation and evidence, apparently applicable rule, why scope/conflict/evidence/reopening is at issue, materiality, affected scope and responsible authority. A human may clarify applicability, retain, admit competing analyses, adopt a scoped exception, propose a replacement, reject an unsupported challenge or defer. Each outcome records rationale and authority; future work retrieves it in context and notices reopening conditions.
+
+There is no automatic majority vote. A second qualified independent reviewer or agreed appeal authority may adjudicate a material dispute. Until resolved:
+
+- Retain a previously defensible policy only where qualified authority determines it remains warranted and no unresolved blocking source defect exists.
+- If multiple readings are admissible, select or annotate alternatives under the edition's adopted policy and required review; a footnote cannot repair unsupported main text.
+- If authority, scope or material defects remain unresolved, defer affected work or explicitly exclude the passage from a partial edition's declared manifest. No silent draft fallback.
+- If no qualified authority is available, record the unresolved question and stop rather than manufacture consent.
+
+## 7. Impact analysis before adoption
+
+A changed rule can affect occurrences across books, renderings, alignments, notes, relationships and indexes. The question is not merely which verses contain a word, but which recorded or newly applicable dependencies change if the proposal is adopted.
+
+Compute a counterfactual plan against the exact current governance snapshot:
+
+```text
+old = resolve_all(base, frozen_universe)
+new = resolve_all(candidate_overlay, frozen_universe)
+delta = compare old and new by (profile, source, occurrence, rule_key)
+affected = reverse_walk(delta, exact artifact dependencies)
+affected += candidate targets newly covered by the rule, even without an old edge
+```
+
+Use the union of old/new applicability, unresolved candidates and dependent artifacts. Include removal of scope, new scope and changed exceptions. Deduplicate artifact IDs and record dependency paths; count occurrences separately from passage/edition artifacts. Unknown coverage, dangling edges and invalid resolution are blockers, not zero impact. Preserve profile boundaries. Notes, alignments and indexes may need requalification or deterministic rebuild even if rendered words are unchanged.
+
+Bind the plan to base governance, artifact-index revision, proposal/scope, proposed effective set and old/new rule fingerprints. Record included/excluded/unresolved IDs and counts, affected artifact IDs grouped by type/profile, tier, changed rule/meaning, old approvals, remediation, prerequisites, reviewer time estimate and uncertainty. Estimate minutes/range using observed rates where available, not invented staffing. Show the plan before adoption. Recompute if governance head, scope, source or indexed artifacts materially change. Approval of an old plan cannot approve another plan.
+
+### 7.1 Tiered requalification
+
+The evaluator proposes a conservative minimum; a qualified source reviewer confirms materiality, and the steward authorizes the disposition. Neither an agent nor a steward lacking expertise may downgrade it. A reviewer can escalate. Unknown material changes block until resolved.
+
+| Tier | Eligibility and requirement |
+| --- | --- |
+| Mechanical re-check | Exact reviewed rendering/source/meaning and obligations unchanged; only non-material dependency revision or mechanically derived representation differs. Re-run relevant checks; record explicit carry-forward evidence bound to the new manifest after qualified materiality confirmation. Never use for changed Scripture bytes. |
+| Targeted human re-review | Bounded evidenced editorial change, unchanged contextual analysis, known spans and no unresolved material discrepancy. Show exact text/alignment/notes diff; qualified human approves each changed artifact against its new bindings. Sampling estimates risk/workload; it does not approve unreviewed changed renderings. |
+| Full source-based re-review | New or disputed sense, textual source, material semantic change, uncertain scope/coverage or material conflict. Require complete applicable source review and independent judgment when required by RFD 0001. |
+| Blocked | Cannot establish current applicability, authority, dependencies or valid disposition. Refuse candidate release until resolved or explicitly excluded from declared partial scope. |
+
+Group identical work for efficiency without losing constituent artifact identity and exact review requirements. Approval of a **policy and impact plan authorizes new work**, not changed wording. It may precede requalification; affected artifacts remain stale/pending until their own reviews and checks complete. Unaffected bindings retain valid approvals when resolved requirements and evidence are unchanged. A scheduled activation can instead remain deferred; do not silently mix old/current rules in a new release.
+
+## 8. Requalification and release
+
+When adoption creates an effective governance snapshot:
+ 
+1. Preserve old evidence, policies, approvals and frozen releases; identify affected current artifacts.
+2. Mark affected current bindings stale/pending. Create exact replacement bindings and where needed revised artifacts; check and obtain tier-appropriate qualified dispositions.
+3. Tie each disposition to artifact digest, old/new dependencies and accepted impact plan. Mechanical carry-forward is a new attestation over unchanged content referencing prior valid approval and qualified materiality judgment, not a copied signature.
+4. Compile only from a pinned current snapshot, declared coverage, accepted evidence, current approvals, no blocking findings and rights-complete inputs. Refuse stale snapshot, unauthorized or stale disposition, unknown required scope, wrong profile, unreviewed changed artifact or implicit omission.
+5. Release custodian verifies exact manifest and records authorization. Agents, policy acts and Git merges cannot satisfy scholarly gates.
+
+Historical reconstruction is a separate command against a previously frozen/approved manifest and dependencies, not current-policy resolution. It does not authorize republishing a withdrawn version as current. Preserve correction/withdrawal status in discovery. Same frozen inputs and build configuration must reproduce bytes (except documented volatile metadata).
+
+## 9. Worked example: Genesis 1:2
+
+Use primary hypothetical research profile P, pinned Hebrew fixture snapshot S, occurrence g1 for the relevant expression in Genesis 1:2 and scope-only second profile Q. Actual contextual senses require qualified source review; neither a Spirit nor a wind rendering is endorsed. A and B are abstract rendering labels under the test assumption that both have been judged admissible. If no real reviewer finds an alternative warranted, retain the warranted rendering and use an artificial policy fixture for mechanics.
+
+| Step | Attributable action | Expected state |
+| --- | --- | --- |
+| 1. Proposal | Contributor proposes D@1: use choice A at (P,S,g1), with analysis and alternatives. | Proposed; not effective. |
+| 2. Scope | Fixture source reviewer confirms only g1 for P, rejects expansion by lemma similarity, confirms materiality. | Frozen manifest. Q and another occurrence excluded. |
+| 3. Plan and adoption | Preview change to D@1; steward approves proposal and current plan. | Governance G1; D@1 effective. |
+| 4. Work and release | Agent proposes A under D@1; fixture rendering reviewer separately approves exact R1; release custodian verifies M1. | Rehearsal manifest with R1, not a qualified translation. |
+| 5. Question | Evidence of a hypothetical new contextual concern warrants reopening. Steward accepts inquiry. | D@1 still governs; no automatic B. |
+| 6a. Retain | Qualified review finds A remains warranted; steward records retained rationale and reopening condition. | Close inquiry. Same active revision and R1 binding, absent material dependency change. |
+| 6b. Supersede | In separate replay of step 5, qualified review finds B permissible and steward proposes D@2 superseding D@1; fresh scope/plan identifies R1 and excludes Q. | Before adoption: D@1. After authorized adoption: G2 / D@2; R1's current binding stale. |
+| 7. Requalify | Propose R2 under B; qualify full or warranted targeted review. Attempt release with R1's old approval first. | Reject old binding; then accept current qualified R2; Q unchanged. |
+| 8. Reconstruct | Replay M1 with G1 and frozen inputs; compile new manifest only after G2 requalification. | Old and new manifests reproducible; historic D@1 cannot govern new work. |
+
+Retain and supersede are alternative paths, not a real policy history. Check that another occurrence of a similar term and Q cannot acquire either A or B through retrieval. A plain review packet must let a reviewer correct actual analysis without a GitHub or model conversation.
+
+## 10. Worked example: divine-name policy cascade
+
+Stress-test corpus-wide change without importing a corpus or prescribing a rendering. Construct exactly **1,000 invented occurrence IDs** in an artificial source snapshot, four per 250 rendering artifacts. These are fixture counts, not counts of divine-name occurrences in Scripture. Use policy labels NAME-A and NAME-B. Primary fixture profile P includes the first 990 IDs; the last ten are explicitly excluded. Separate profile Q has its own policy over the same source IDs and 250 distinct artifacts.
+
+Assume for this engineering exercise the scope is confirmed, artifact index complete and a proposed bounded NAME-A → NAME-B change leaves contextual meaning unchanged. Real divine-name choices may be judged material and require full review.
+
+| Impact measure | Expected fixture result |
+| --- | ---: |
+| Candidate source occurrences | 1,000 |
+| Included affected P occurrences | 990 |
+| Excluded occurrences | 10 |
+| Distinct affected P rendering artifacts | 248 |
+| Unaffected P rendering artifacts | 2 |
+| Unaffected Q rendering artifacts | 250 |
+| Unknown required scope | 0 |
+
+Zero-based artifacts 0–246 have four included IDs each; artifact 247 has two; artifacts 248–249 are entirely excluded. Thus 247 × 4 + 2 = 990 occurrences across 248 artifacts. Notes/index dependencies on changed artifacts must be separately counted and deduplicated from the supplied index.
+
+Before adoption, show IDs, tiers, exclusions and reviewer effort. Test three separate successor proposals against the same initial fixture head:
+
+- Equivalent rule with revised rationale, same obligations and unchanged candidate bytes: mechanical re-check only after qualified materiality confirmation and explicit carry-forward.
+- Bounded NAME-A → NAME-B content change: at least targeted exact-artifact re-review, never automatic carry-forward. This synthetic classification does not adjudicate real divine-name policy.
+- Material semantic/textual change or uncertain scope: full applicable source review, with unresolved required scope blocking adoption/release until qualified resolution.
+
+Test narrower scope and a newly included occurrence with no old governing edge. Try successor application to Q, omission of one affected artifact from a declared release, downgrade of changed-content tier to mechanical, and adoption after a stale plan. Refuse each. Reproduce the original frozen manifest independently of new governance. Never generate Scripture solely to populate this stress fixture.
+
+## 11. Implementation and verification
+
+### 11.1 Minimum implementation
+
+Use a local deterministic state machine with JSON records (or an in-memory model exporting canonical JSON), pure resolver and impact functions, and explicit transitions. Separate retrieval/model output from deterministic rules. No model credentials, live index, Hebrew corpus or actual scholarly sign-offs are required; all fixture identities are labeled. Append-only events and immutable snapshots can later be persisted transactionally.
+
+| Command | Contract |
+| --- | --- |
+| propose(payload, actor) | Creates immutable non-effective proposal |
+| confirm_scope(proposal_ref, manifest, reviewer) | Confirms exact partition or records unknown scope |
+| preview_impact(proposal_ref, scope_ref, expected_head, artifact_index) | Reproducible counterfactual delta and minimum tiers with blockers |
+| adopt(proposal_ref, impact_ref, materiality_review, steward, expected_head) | Checks role, scope, head and plan freshness; changes governance but not rendering approvals |
+| request_reconsideration(ref, reason, actor), accept/retain/supersede | Separate inquiry with authorized disposition (§4) |
+| resolve(snapshot, profile, source, occurrence, rule_key) | Exact active refs, non-applicability or blocker |
+| qualify(artifact_revision, dependency_manifest, reviewer, disposition) | Exact approval or qualified carry-forward, never model confidence |
+| compile_candidate(snapshot, declared_scope, qualified_artifacts) / replay(manifest) | Fail-closed current verification versus frozen reconstruction |
+
+Production work adds authenticated identities and attestations, verified source/rights manifests, concurrent transactional persistence, full rule relations, correction channels, compiler and qualified reviewer interface. A deterministic prototype cannot test biblical semantics or AI convergence.
+
+### 11.2 Acceptance tests
+
+Record exact preconditions, authorized actor, expected output/refusal, and resulting immutable record IDs.
+
+| ID | Scenario | Observable result |
+| --- | --- | --- |
+| T01 | Propose, reject/defer, try agent adoption | No effective rule; unauthorized adoption denied |
+| T02 | Confirm partition including excluded/unknown and wrong profile/source | Only exact qualified included set governs; unresolved scope blocks |
+| T03 | Adopt from stale head or stale artifact-index/plan | Refuse without mutation; recompute plan |
+| T04 | Overlapping incompatible policies or unauthorized exception | Independent rule dimensions coexist; conflicts block pending authorized resolution; no ordering precedence |
+| T05 | Request/accept reconsideration then retain; agent disposition | Prior rule stays active; retain leaves head unchanged; unauthorized actor denied |
+| T06 | Supersede D@1 by D@2; out-of-scope Q | Current rule only where applicable; history intact |
+| T07 | Old/new scope union, newly included or removed occurrence, duplicate paths, separate profiles | Exact deduplicated IDs and counts; no spillover |
+| T08 | Equivalent, bounded changed-content, material or unknown cases; try downgrade/carry-forward | Conservative tier; carry-forward only unchanged bytes and proven nonmateriality, qualified authority required |
+| T09 | Partial/deferred scope, stale approval, missing artifact, unauthorized reviewer | Refuse new release; explicit partial fixture only within declared/qualified scope |
+| T10 | Qualify successor and replay prior manifest | Fresh bindings qualify; historical bytes/digest stable |
+| T11 | Synthetic 1,000-occurrence divine-name stress fixture | Exactly 990 / 248 affected, ten excluded, two and 250 unaffected; no corpus claim |
+| T12 | Questions, inconsistent/duplicate requests and deadlock | Attributable outcomes; no silent fallback/substitution |
+
+The first prototype may implement a **documented subset** (e.g. explicit occurrence sets, single rule dimension, in-memory actor grants, deterministic binding checks); enumerate unsupported gates and never represent fixture success as production approval. Expand to full typed rule relations, verified source rights, authenticated authority, persistent transactions and real reviewer packets when justified. Keep accepted test outcomes separate from scholarly research outcomes.
+
+### 11.3 Human review packet and feasibility
+
+Recruit willing qualified reviewers before broad pipeline capability. Provide a readable packet with source spans/context, candidates and alternatives, actual question, policies/scope, evidence, proposed diff, impact count/tier, blockers and allowed dispositions. Do not require GitHub participation. A record custodian may encode an external review only with explicit confirmation of exact packet and disposition; preserve private consent/identity details appropriately and distribute only cleared evidence.
+
+Use the existing Stage A three-passage, one-primary-profile budget (RFD 0001 §10.1: 15 primary iteration snapshots, up to 19 with optional artifacts). The Genesis lifecycle rehearsal reuses existing artifacts or synthetic labels; the 1,000-occurrence stress test is engineering-only, not a request for hundreds of actual translation reviews. Agree on qualified reviewer time and rights before expanding actual work. Measure work avoided and added, impact precision, open questions and observed reviewer minutes. No claimed empirical benefit.
+
+## 12. Decisions sought and open questions
+
+Accept or revise the proposed role boundaries, active-versus-historical semantics, applicability partition, prospective impact plan, tiered requalification and separate rendering/release approvals. Decide which provisional roles can be staffed, how independent reviews and consent are captured, which constraints are non-exceptable, how appeals are staffed and how review effort is budgeted. Confirm the synthetic acceptance-test subset before integrating any source corpus or real review process.
+
+This RFD does not ratify a specific rendering or license, appoint a real steward, authorize a Bible edition, or supersede publication gates. Its contribution is an executable decision contract to test.
+
+### Revision history
+
+- **0.1 — December 28, 2026:** Initial decision lifecycle, authority, scope, impact/requalification contract, worked fixtures and acceptance tests.
