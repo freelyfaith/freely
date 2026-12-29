@@ -82,11 +82,11 @@ def main():
     rfd_path = ROOT / "rfd/0001/index.html"
     for path in (home_path, rfd_path, ROOT / "css/site.css"):
         require(path.is_file() and path.stat().st_size, f"Missing artifact: {path}")
-    # The forward-flow views carry 19 edges. The RFD's review-flow table
-    # preserves the other three feedback relationships and both review outcomes.
+    # The forward-flow views carry 18 edges. The RFD's review-flow table
+    # preserves independent evidence retrieval, the three feedback relationships, and both review outcomes.
     expected = {
         "rfd-0001-architecture": {"S->I", "I->F", "F->K", "F->R", "K->R"},
-        "rfd-0001-draft-review": {"F->G", "P->G", "R->G", "R->C", "G->C", "C->Q", "Q->H", "H->A"},
+        "rfd-0001-draft-review": {"F->G", "P->G", "R->G", "G->C", "C->Q", "Q->H", "H->A"},
         "rfd-0001-release": {"P->B", "F->B", "A->B", "K->B", "B->X", "X->W"},
     }
     diagram_links = []
@@ -134,7 +134,8 @@ def main():
     for diagram_rel in diagram_links:
         require(any(i.get("src") == diagram_rel and i.get("alt") for i in rfd.images), f"Architecture diagram missing accessible image: {diagram_rel}")
         require(diagram_rel in rfd.links, f"Full-size diagram link missing: {diagram_rel}")
-    for transition in ("Defect or unresolved issue can be addressed within the revision budget",
+    for transition in ("Independent verifier retrieves its own evidence packet",
+                       "Defect or unresolved issue can be addressed within the revision budget",
                        "No detected issue", "Needs judgment or review budget reached",
                        "Revise or reject the candidate", "Versioned rebuild of eligible derived indexes"):
         require(transition in rfd_content, f"Review/feedback relationship missing: {transition}")

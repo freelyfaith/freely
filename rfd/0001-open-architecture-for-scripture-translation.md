@@ -213,10 +213,11 @@ The architecture separates source ingestion, evidence and candidate generation, 
 
 ![Approved revisions, governing decisions, the evidence foundation and release-eligible knowledge-layer evidence enter the deterministic edition compiler. The release manifest and text support reading, comparison, search and study.](diagrams/rfd-0001-release.svg)
 
-The diagrams show the main forward paths separately so the dependencies are readable. The remaining review branches and feedback relationships are explicit:
+The diagrams show the main forward paths separately so the dependencies are readable. The additional evidence dependency, review branches and feedback relationships are explicit:
 
 | From | Condition | To |
 | --- | --- | --- |
+| Context and retrieval service | Independent verifier retrieves its own evidence packet | Independent critique and mechanical checks |
 | Verification finding | Defect or unresolved issue can be addressed within the revision budget | Passage drafting |
 | Verification finding | No detected issue | Qualified human review |
 | Verification finding | Needs judgment or review budget reached | Qualified human review |
