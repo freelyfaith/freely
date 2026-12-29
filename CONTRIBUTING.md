@@ -10,9 +10,9 @@ Open an issue about a particular question or section of [RFD 0001](rfd/0001-open
 
 ## Propose changes
 
-Use a focused pull request, explain the decision sought, cite applicable evidence, and disclose the provenance of any proposed material. Distinguish observations and source text from interpretations, editorial choices and model-generated suggestions. Record uncertainty and competing evidence honestly. Do not submit restricted texts, private source material, personal information, secrets or third-party artifacts without an established right to do so.
+Use a focused pull request, explain the decision sought, cite applicable evidence, and disclose the provenance of any proposed material. Distinguish observations and source text from interpretations, editorial choices and model-generated suggestions. Record uncertainty and competing evidence honestly. Do not submit restricted texts, private source material, personal information, secrets or third-party artifacts without an established right to do so. Do not use protected English editions as drafting or imitation targets. Disclose source versions, rights for actual uses, model/provider assistance and comparison exposure; source-first drafts precede permitted reference comparison.
 
-Translation proposals must identify exact source snapshots and spans, applicable editorial decisions and alternatives. Automated checks and GitHub merges are not scholarly approval. Qualified humans must review the exact revisions, with separate authority for edition governance and release. Until those processes have been adopted, proposed renderings remain experimental.
+Translation proposals must identify exact source snapshots and spans, applicable editorial decisions and alternatives. Automated checks and GitHub merges are not scholarly approval. Qualified humans must review the exact revisions and their effective dependencies, with separate authority for edition governance and release. A contributor may surface competing evidence or request reconsideration, but only an appropriately authorized disposition changes effective policy or clears a qualified blocking finding. Unrelated decisions need not invalidate approvals. Until those processes have been adopted, proposed renderings remain experimental.
 
 ## Rights
 
