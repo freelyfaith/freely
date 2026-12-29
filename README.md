@@ -8,8 +8,8 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 
 ## Start here
 
-- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.8.1, Request for Discussion)
-- [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.1, Request for Discussion)
+- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9, Request for Discussion)
+- [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.2, Request for Discussion)
 - [Contribution and review guidelines](CONTRIBUTING.md)
 - [Proposed licensing and rights inventory](LICENSING.md)
 - [Publication readiness checklist](PUBLICATION.md)
@@ -37,6 +37,6 @@ The preview build generates these representations for local review, but identifi
 
 ## Licensing status
 
-Freely seeks CC0 for eligible original translation and evidence artifacts and MIT for code. [The proposed licensing scheme](LICENSING.md) is not yet a grant of any rights. Source, contributor and component rights must be established before publication; do not assume any imported resource or draft is freely redistributable.
+Freely seeks CC0 for eligible original translation and evidence artifacts and MIT for code. [The proposed licensing scheme](LICENSING.md) is not yet a grant of any rights. The source-first protocol requires operation-specific source and provider rights before use, documented comparison exposure and originality review; contributor and compatible component rights must be established before release. Synthetic lifecycle tests do not implement or prove rights clearance. Do not assume any imported resource or model draft is freely redistributable.
 
 No internal charter, third-party source corpus or private research artifacts are included in this repository.
