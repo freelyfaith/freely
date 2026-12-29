@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.8"
+revision: "0.8.1"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.8 |
+| Revision | 0.8.1 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -607,7 +607,7 @@ Use the existing passages rather than require a new corpus:
 
 | Sequence or challenge | Expected observable behavior |
 | --- | --- |
-| Stage A: Genesis 1:2, successive assignments in two provisional profiles | Apply the correct scope and retain admissible alternatives. Introduce one authorized revision or scoped exception; detect exactly which work needs reconsideration. An out-of-scope passage or profile is a negative control. If qualified reviewers find no warranted alternative, use a labeled synthetic policy fixture for the lifecycle exercise rather than invent a theological divergence. |
+| Stage A: Genesis 1:2, scoped second-profile rehearsal | Apply the correct scope and retain admissible alternatives. Introduce one authorized revision or scoped exception; detect exactly which work needs reconsideration. An out-of-scope passage or profile is a negative control. If qualified reviewers find no warranted alternative, use a labeled synthetic policy fixture for the lifecycle exercise rather than invent a theological divergence. |
 | Stage A: John 1:1, independent fresh sessions and bounded revision passes | Exercise the paired observation-first comparison; in Stage B add controlled persuasive incorrect prior conclusions and distinguish correction from reinforcement or unwarranted harmonization. |
 | Stage A: Isaiah 53:11, witness provenance | Distinguish a named attested witness from prior editorial guidance. Preserve attestation and uncertainty. In Stage B repeat lifecycle and supersession tests across textual policies and compare frozen historical previews. |
 | Stage B: Psalm 102:25–27 / Hebrews 1:10–12 and other related cases | Test corroboration and cross-passage propagation across source languages, differing quotation contexts and profiles. Keep distinct attested readings; do not enforce sameness based on proximity or a previous rendering. |
@@ -618,7 +618,7 @@ Create a separate known-error suite by injecting wrong negation, lost clause, wr
 
 #### 10.3.1 Iteration fidelity versus error amplification
 
-Use the same Stage A passage fixtures and provisional profiles. Freeze the original-language snapshots and adopted fixture policies for this experiment, so within-passage drift is not confused with a legitimate change of evidence or authority. The separate lifecycle rehearsal in §10.3 tests policy changes. Specify the experimental conditions, scoring rubric, seed cases, run budget, independent evaluation and decision rules before generating held-out results.
+Use the same Stage A passage fixtures and primary provisional profile; broaden profile coverage in Stage B as described below. Freeze the original-language snapshots and adopted fixture policies for this experiment, so within-passage drift is not confused with a legitimate change of evidence or authority. The separate lifecycle rehearsal in §10.3 tests policy changes. Specify the experimental conditions, scoring rubric, seed cases, run budget, independent evaluation and decision rules before generating held-out results.
 
 **Paired trajectories.** Start from the same initial candidate for all revision arms in each passage/profile/seed. Retain that seed as the zero-revision control; naturally generated seeds also provide the one-pass baseline, while constructed seeds test recovery rather than one-pass quality. The **minimum Stage A study** uses all three cases, one profile, one seed per case and at most two critique–revision rounds in each of arms A and B. Record the candidate, findings and actual input/output manifests at round 0 and after each round. Score the seed and every reached checkpoint, not only the final candidate or successful runs: at most three shared seeds plus twelve revisions (15 distinct snapshots). Freeze the last valid candidate on a stop or abstention and record why; do not manufacture further changes. Each case is a feasibility demonstration, not a replicate sufficient to estimate the treatment effect. Use natural seeds; reserve systematic injected-error pairs, rationale variants, multiple independent seeds, four-round trajectories and the second-profile matrix for Stage B. The reviewer budget in §10.1 includes the optional feasibility artifacts, not more crossed experiments.
 
@@ -803,6 +803,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
+- **0.8.1 — December 28, 2026:** Clarify two remaining Stage A references to match the one-primary-profile pilot and scoped second-profile rehearsal. No substantive change.
 - **0.8 — December 28, 2026:** Bound Stage A to a feasible reviewer workload with one primary profile, one seed per case and two A/B rounds, reusing artifacts across demonstrations; reserve the expanded iteration matrix, repeated seeds, controls and ablations for Stage B.
 - **0.7 — December 28, 2026:** Establish iterative refinement versus error amplification as an explicit research question, with paired per-round trajectories, conventional and fresh-start controls, blinded independent scoring, rationale-exposure and propagation tests, and evidence-based stopping.
 - **0.6 — December 28, 2026:** Make collective intelligence and agent drift explicit research objectives; specify scoped authority and freshness, evidence-independent critique, longitudinal qualification, and guardrails against propagating stale guidance or earlier errors.
