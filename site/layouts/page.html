@@ -1,0 +1,13 @@
+{{ define "main" }}
+<div class="document wrap">
+  <aside class="document-nav" aria-label="Proposal contents">
+    <a href="{{ "/" | relURL }}">← Freely</a>
+    <h2>Contents</h2>
+    {{ .TableOfContents }}
+  </aside>
+  <article class="prose">
+    {{ .Content }}
+    <p class="document-links"><a href="{{ site.Params.repository }}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md">View Markdown on GitHub ↗</a> · <a href="{{ site.Params.repository }}/issues">Discuss the proposal ↗</a></p>
+  </article>
+</div>
+{{ end }}

@@ -1,0 +1,735 @@
+---
+rfd: "0001"
+title: An Open Architecture for Scripture Translation
+status: Discussion
+revision: "0.3"
+project: Freely
+url: "/rfd/0001/"
+date: 2026-12-28
+---
+
+# RFD 0001 — An Open Architecture for Scripture Translation
+
+**A proposal for a shared translation foundation, independently governed editions, and open, verifiable Scripture resources.**
+
+| Field | Value |
+| --- | --- |
+| Status | Request for Discussion |
+| Revision | 0.3 |
+| Project | Freely · [freely.faith](https://freely.faith/) |
+| Date | December 28, 2026 |
+| Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
+| Intended participants | Biblical scholars, textual critics, translators, pastors, church communities, computational linguists, software engineers and open-data maintainers |
+
+> This is a proposal, not a translation, a confession of faith, a ratified editorial policy or a claim of scholarly endorsement. Freely is the project name and freely.faith is its planned public home. Its institutional structure, governance body and initial edition remain open. All examples of renderings, records and acceptance criteria are illustrative until independently reviewed and adopted.
+
+## Abstract
+
+The Church has inherited Scripture through manuscript transmission, textual scholarship and generations of translators. The digital distribution of contemporary translations and their underlying research, however, is not uniformly open. Some modern translations already demonstrate that public-domain Scripture is possible; others are distributed through licenses that complicate redistribution, software development, multilingual adaptation and new forms of study.
+
+At the same time, artificial intelligence makes the production of draft translations from Hebrew, Aramaic and Greek increasingly tractable. The ability to produce English text is not the same as the ability to produce a reliable Bible. A model can omit a clause, obscure ambiguity, harmonize distinct readings, favor an inherited interpretation or produce fluent English unsupported by its source. Repeated model review does not establish scholarly consensus.
+
+We propose an open architecture for translation rather than simply a new translation: a shared, versioned representation of source texts, linguistic evidence, contextual relationships, candidate renderings and accountable translation decisions. From this foundation, qualified communities can develop stable, named editions reflecting documented textual and editorial traditions. Every released edition is a fixed artifact, not a personalized model response. The same foundation can power transparent Bible study, comparative reading, multilingual translation and discoverable relationships within Scripture. A shared Scripture knowledge layer makes the linguistic, textual, semantic and canonical structure of the corpus available as explicit, inspectable context to both translation models and readers, rather than leaving that structure implicit in model weights.
+
+This RFD describes a feasible starting architecture, a rigorous verification method, a public-domain licensing objective, and a qualification path beginning with a handful of passages before extending to complete books and ultimately whole-Bible editions. It invites discussion on whether the work should begin independently, in collaboration with existing projects, or as infrastructure contributed to an existing open translation.
+
+## 1. Motivation
+
+### 1.1 The problem is not the absence of English Bibles
+
+Modern readers have many excellent translations. A valuable initiative should honor the labor of existing translation committees instead of presenting computational speed as a replacement for it.
+
+The opportunity is to address four distinct problems:
+
+1. **Freedom of use.** The ability to read, quote, print, distribute, adapt and build on translation data without negotiating permissions for every application.
+2. **Explainability.** The ability to see how a rendering relates to its source, what alternatives were considered, and why a translator made a consequential choice.
+3. **Shared scholarly labor.** The ability to reuse validated textual, grammatical and contextual evidence across editions, languages and communities without requiring everyone to accept an identical editorial conclusion.
+4. **Trustworthy change.** The ability to correct an error or reconsider a governing translation decision, identify affected passages, and publish a traceable revision without losing the history of earlier decisions.
+
+A public-domain English text addresses the first problem. It does not necessarily solve the other three. Conversely, a transparent translation methodology is incomplete if the resulting translation cannot be freely reused.
+
+### 1.2 Existing work deserves recognition
+
+The [Berean Standard Bible](https://berean.bible/terms.htm) and [World English Bible](https://ebible.org/eng-web/copyright.htm) already make modern English Scripture available through public-domain dedications. The [Open English Bible](https://github.com/openenglishbible/Open-English-Bible) pursues open translation development on GitHub. [unfoldingWord](https://unfoldingword.org/strategic-language-resources/) and [Bible Aquifer](https://www.aquifer.bible/) provide openly licensed resources for translation and linguistic study.
+
+Several recent initiatives are exploring AI-assisted translation directly. [Open Word Bible](https://openwordbible.org/about/) publishes draft translations, reasoning and alignments with an open licensing objective. [Biblia Libera](https://github.com/biblialibera/biblialibera) documents an AI-assisted pipeline and distinguishes automated checks from completed human review. [Lumin](https://www.lumin.faith/lumin-translation) describes iterative drafting and checking from original-language sources, a consistency glossary and published corrections; as of this RFD, its site distinguishes publisher approval from committee scholarship and requests permission for quotations pending a public policy.
+
+These projects validate the need to consult, collaborate and avoid unnecessary duplication. Their existence also sharpens the question: what shared evidence, verification infrastructure or governance could improve the trustworthiness and reusability of such work? The prototype should compare itself with established translations and these emerging approaches, not presume novelty or superiority.
+
+### 1.3 Principles
+
+- Scripture is the object of study and translation; an algorithm is neither a source of revelation nor a spiritual authority.
+- Translation fidelity precedes fluency, stylistic uniformity and computational convenience.
+- Human contributors remain accountable for editorial judgments. AI may propose, criticize and organize evidence; it may not approve Scripture.
+- Traditions may disagree about source choices or readings. The architecture must expose those differences fairly, not manufacture consensus or conceal uncertainty.
+- A freely available draft is still a draft. Availability, automated validation and scholarly approval are different claims.
+- Open licensing must allow actual downstream use, not merely public reading.
+- The project's claims should never exceed the evidence and scope of its review.
+
+## 2. Scope and non-goals
+
+The initial proposal is for a research and engineering prototype focusing on selected biblical passages and contemporary English. It will use named, lawfully acquired Hebrew, Aramaic and Greek source editions. A conservative shared canon of test passages is sufficient for the initial exercise; this is not a decision to privilege one tradition's full canon.
+
+The eventual architecture should accommodate multiple languages, canons, textual bases, translation philosophies and accessibility-oriented editions. Those are extensions of a shared infrastructure, not promises to complete every edition.
+
+Out of scope for the first prototype:
+
+- a claim to have recovered the exact original autographs;
+- a full independent reconstruction of the critical text from all manuscripts;
+- releasing an unreviewed generated Bible as suitable for worship, preaching or liturgical use;
+- an AI pastor, devotional chatbot or personalized rewriting of Scripture;
+- deciding which church tradition is correct through model agreement, similarity scores or majority voting;
+- building a large custom review platform before the evidence model and review workflow have been qualified;
+- reproducing the entire prior computational biblical research program, constructing an exhaustive intertextual graph, or making research-model performance a prerequisite for releasing accurately reviewed Scripture;
+- commercial exclusivity, proprietary control over compliant downstream editions, or dependence on a single AI provider.
+
+## 3. The shared translation foundation
+
+### 3.1 One foundation does not mean one definitive interpretation
+
+The proposed foundation is not a single intermediary English Bible, a supposedly neutral paraphrase or an exhaustive list of universal semantic facts. Translation necessarily involves interpretation. Even the choice of textual edition can be consequential.
+
+Instead, the foundation is an **evidence-preserving intermediate representation**: a collection of source-specific textual units, observations, alternatives, provenance, relationships and reviewable decisions. Where scholars disagree, the foundation can retain competing evidence-backed analyses without requiring an artificial resolution.
+
+For a single passage, the foundation may contain:
+
+- exact source spans and their edition-specific identifiers;
+- witness and variant records, distinguishing attested, damaged, reconstructed and missing text;
+- token occurrences, lemmas, morphology, syntactic relationships and discourse structure;
+- participating speakers, subjects, objects, referents, negation, modality, tense/aspect, quantities, quotation boundaries and rhetorical devices where relevant;
+- candidate contextual senses and translation alternatives;
+- evidence for and against an analysis;
+- relevant passages identified through verified lexical, canonical or textual relationships;
+- governing editorial decisions and scoped exceptions;
+- explicit unresolved questions and their review history;
+- human-approved renderings and exact word- or phrase-level alignments.
+
+An observation such as the presence of a particular token and an inference about its contextual meaning must remain different record types. A lexical entry is not a proof that all its meanings are present in one occurrence. A witness is not the same thing as a modern critical edition, and a modern critical edition is not necessarily the text of any single surviving manuscript.
+
+### 3.2 The unit of translation is the passage
+
+Verse identifiers are essential for addressing, citation, comparison and publication. They should not dictate how translation takes place.
+
+The working unit is a coherent literary segment: a sentence, paragraph, dialogue, poetic strophe or discourse. Such segments may overlap verse or chapter boundaries. Each segment has a declared translation scope and a larger read-only context envelope. For difficult syntax or literary structures, the envelope may include a chapter or an entire book. A model is allowed to translate only its assigned scope, but it must have enough context to resolve references, speaker changes, ambiguity and continuity.
+
+Compilation maps the reviewed passage back onto edition-specific verse references, preserving poetry, paragraph divisions, Psalm superscriptions, quotation marks, footnotes and alternative numbering. Any necessary many-to-many alignment is represented explicitly. A verse missing from a witness or edition is not an empty verse to be filled by generation.
+
+### 3.3 Translation decisions are first-class, governed objects
+
+A glossary is useful but insufficient. Translation policy includes decisions about divine names, transliteration, repeated expressions, source-text precedence, textual variants, gendered terms, idioms, literary form, ambiguity and quotations across the Testaments.
+
+Each decision should record:
+
+| Field | Meaning |
+| --- | --- |
+| Identity and revision | Stable decision ID, immutable revision and content digest |
+| Proposition | What the policy actually requires or permits |
+| Rationale | Why the policy is justified, and what evidence supports it |
+| Scope | Editions, source families, books, passages, semantic senses, genres or occurrence sets to which it applies |
+| Authority | Named human maintainers or qualified review body with authority for that scope |
+| Relationships | Refines, excepts, conflicts with or supersedes another decision |
+| Alternatives | Considered readings or editorial approaches and their tradeoffs |
+| Exceptions | Specific, justified deviations and their approval |
+| Reopening conditions | Evidence, source changes or conflicts that require reconsideration |
+| Provenance | Reviewers, approvals, date, applicable release and dependencies |
+
+Prefer context-sensitive rules over compulsory word substitution. A policy may favor a rendering for a particular contextual sense without forcing it across every occurrence of a lemma. A repeated formula may warrant consistent English while a conscious Hebrew or Greek variation may warrant retaining the difference.
+
+Conflicts are not resolved by whichever prompt appears last. A narrower rule may refine or except a broader one only when the edition's governance permits it. Conflicts with unresolved scope or authority block affected publication. A model can propose an exception; an authorized human must approve the decision.
+
+When a policy, source snapshot or approved analysis changes, reverse dependencies identify exactly which passages, editions, annotations and downstream indexes need reconsideration. Previous published releases remain identifiable.
+
+## 4. Tradition-specific editions
+
+### 4.1 Separate source, analysis, editorial choice and expression
+
+A reader should be able to distinguish at least four reasons translations differ:
+
+1. **Textual base:** different readings or editions of the underlying Hebrew or Greek.
+2. **Linguistic analysis:** different defensible interpretations of the same source wording.
+3. **Editorial policy:** different decisions about rendering terms, preserving ambiguity, footnotes or following a customary translation tradition.
+4. **Expression:** differences of register, syntax or English style that do not materially alter the meaning.
+
+These distinctions must survive into the reader-facing explanation. A difference driven by a manuscript variant is not simply a stylistic preference. Similarly, a preference for traditional phrasing is not proof that an alternative is inaccurate.
+
+### 4.2 Edition profiles
+
+Profiles are explicit, versioned editorial contracts composed of:
+
+- a named steward and governance charter;
+- target language, intended audience and reading register;
+- canon, book ordering, versification and reference mappings;
+- named textual bases and variant policy by corpus or book;
+- translation philosophy and limitations;
+- adopted translation decisions, approved exceptions and conflict resolution;
+- footnote, uncertainty and alternate-reading policy;
+- qualification and release requirements.
+
+An ecumenical, evangelical, Catholic, Eastern Orthodox or other community-governed profile could be proposed. These labels are illustrative: none implies that a single profile speaks for an entire tradition, that every member agrees on textual priorities, or that the project currently has such partners. Actual profiles must be developed with qualified representatives, named and described without caricature.
+
+Profiles can share most approved passage renderings. Divergence should be explicit and justified, not demanded for its own sake. A profile may also require a different source passage (for example, a different Old Testament textual base) rather than merely choosing new English words for the same source.
+
+### 4.3 Example: Genesis 1:2
+
+The phrase traditionally rendered “Spirit of God” contains the Hebrew expression רוּחַ אֱלֹהִים. The contextual sense of רוח and the construction are important translation questions. A translator must evaluate readings involving spirit, wind and breath against grammar, literary context, comparative usage and textual evidence. The project should not assume that each possible dictionary gloss is equally viable in this verse.
+
+A shared passage record might preserve:
+
+| Layer | Illustrative record |
+| --- | --- |
+| Source | Genesis 1:2; pinned Hebrew edition and precise phrase span |
+| Observation | Hebrew phrase, morphology and surrounding clauses |
+| Question | What contextual sense and construction are warranted? |
+| Candidate A | A rendering foregrounding God's Spirit |
+| Candidate B | A rendering foregrounding wind in relation to God |
+| Candidate C | An exploration of whether breath is a defensible contextual sense |
+| Context | Genesis 1:1–5; additional passages retrieved and evaluated for actual relevance |
+| Disposition | Accept, reject or leave alternatives unresolved with evidence |
+| Edition choice | Profile-specific selection of an approved candidate and any explanatory note |
+
+This is deliberately not a conclusion about which rendering is best. The qualified review must decide which candidates actually remain admissible. An edition is not free to select an unsupported rendering just because it fits its theological preferences.
+
+### 4.4 Stable editions, not personalized Scripture
+
+Readers may select an edition, compare approved alternate renderings or view a tradition-specific explanatory note. They should not receive dynamically rewritten Scripture based on their profile, belief, mood or a model's description of their theology.
+
+Each release has a stable edition identifier, version, content digest, source manifest and review record. Someone reading a citation from an edition and version must see the same words as another reader of that edition and version.
+
+A custom experimental compilation may be available for research, visibly designated as such; it is distinct from an approved edition. Accessibility adaptations and graded-language editions also require their own review rather than being generated on demand under the approved edition's name. Tradition-specific commentary must be marked as commentary, never silently inserted into Scripture.
+
+## 5. Technical architecture
+
+The architecture separates source ingestion, evidence and candidate generation, verification, human governance, compilation, and reader delivery. Start as a modest offline-first system, not a sprawling distributed service.
+
+```mermaid
+flowchart TD
+    S[Named source texts and linguistic resources] --> I[Ingest, validate, pin and align]
+    I --> F[Shared evidence foundation]
+    F --> K[Scripture knowledge layer: typed relationships and derived indexes]
+    F --> R[Context and retrieval service]
+    K --> R
+    F --> G[Passage drafting]
+    R --> G
+    P[Editorial profiles and governing decisions] --> G
+    G --> C[Independent critique and mechanical checks]
+    R -->|Independent evidence retrieval| C
+    C --> Q{Unresolved or defective?}
+    Q -->|Yes| G
+    Q -->|Needs judgment or review budget reached| H[Qualified human review]
+    Q -->|No detected issue| H
+    H -->|Revise or reject| G
+    H -->|Approve exact revision| A[Approved passage revisions]
+    A --> B[Deterministic edition compiler]
+    P --> B
+    F --> B
+    B --> X[Release manifest and distributable text]
+    X --> W[Static reader, comparison, search and study]
+    A --> K
+    K -->|Release-eligible evidence projection| B
+```
+
+The Scripture knowledge layer is a logical view over the foundation, relationship records and derived search indexes described below, not another authoritative text corpus or a requirement for a separate service. Its reader-facing projection includes only evidence and relationships eligible for that release. The feedback from approved passages to the indexes is a versioned rebuild, not a hidden self-training loop. A draft index and a published index must not be conflated. Compilation from frozen inputs does not invoke a generative model.
+
+### 5.1 Sources and acquisition
+
+A small initial source registry should evaluate these candidates:
+
+| Resource | Proposed use | Rights/status to verify on the exact version |
+| --- | --- | --- |
+| [STEPBible Data](https://github.com/STEPBible/STEPBible-Data) | TAHOT/TAGNT, lexical and morphological scaffolding, versification | Repository describes CC BY 4.0; inspect per-file notices, upstream content and attribution |
+| [Open Scriptures Hebrew Bible](https://github.com/openscriptures/morphhb) | WLC-based Hebrew/Aramaic text and morphology | WLC underlying text is public domain according to the project; its annotated work is CC BY 4.0 |
+| [SBLGNT](https://github.com/Faithlife/SBLGNT) | Candidate critical Greek NT source | Repository identifies CC BY 4.0; pin edition and variants |
+| Named Septuagint editions and approved witness datasets | Greek OT comparison, intertextual and textual-critical evidence | Select editions and verify licenses, transcriptions, scope and attribution individually |
+| [BSB](https://berean.bible/terms.htm), [WEB](https://ebible.org/eng-web/copyright.htm) | Open English baselines and downstream comparison | Public-domain dedications; preserve edition identity and differentiate derivative works |
+| [Bible Aquifer](https://www.aquifer.bible/faqs), [unfoldingWord](https://unfoldingword.org/for-translators/content/) | Translation guidance, lexicons and study evidence | Audit each resource; some are attribution or share-alike licensed |
+
+The selection of actual standard base texts is a scholarly decision. A first ingestion adapter can use one named Hebrew/Aramaic edition and one named Greek NT edition, while the registry accommodates additional evidence and later profile choices. We should not treat an amalgamated corpus as a single manuscript or automatically substitute its restored readings for a declared base text.
+
+Every input is acquired offline or during a controlled ingestion phase. Store the actual payload, source URL, retrieval date, version or commit, byte digest, normalization rules, rights and permitted uses. Maintain the original before normalizing Unicode, tokenization or reference numbering. Distinguish what may be used internally, sent to a model provider and redistributed. Do not scrape or import proprietary translations merely to increase coverage.
+
+### 5.2 Data and identity model
+
+Use stable, edition-neutral navigation references where useful, but retain edition-specific source addresses. Identical verse numbers do not guarantee identical content across traditions. Align canonical or navigation units to source spans through explicit one-to-many or many-to-one mappings, with uncertainty and evidence.
+
+Core entities:
+
+| Entity | Primary responsibility |
+| --- | --- |
+| SourceEdition / SourceSnapshot | Identity, provenance, rights and immutable source content |
+| TextualUnit / TokenOccurrence | Exact ordered content and source-relative offsets |
+| Witness / VariantReading | Attestation, restoration, uncertainty, comparison and citations |
+| ReferenceAlignment | Navigation identity, mapping of edition-specific units and versification |
+| Passage / ContextEnvelope | Approved translation scope and surrounding source context |
+| LinguisticObservation / Analysis | Structured facts and qualified sentence, semantic or discourse claims |
+| CandidateRendering / Alignment | Proposed target text and mappings back to source spans |
+| Relationship | Typed, directional, evidence-backed intertextual links |
+| TranslationDecision / EditionProfile | Versioned governing policies and scope |
+| VerificationFinding / HumanReview | Issue, evidence, reviewed revision, disposition and responsible actor |
+| RenderingRevision / ReleaseManifest | Immutable, approved output and its exact build dependencies |
+| EmbeddingArtifact / RetrievalRun | Model, input, vector or graph identity and candidate provenance |
+
+Illustrative candidate record (not a real review):
+
+```yaml
+id: rendering.gen.1.2.en.a
+revision: 1
+status: draft
+passage: gen.1.1-5
+translation_span: gen.1.2
+source:
+  snapshot_id: hebrew-selected-edition
+  snapshot_sha256: null # required after ingestion
+  span_id: gen.1.2.phrase-001
+analysis_refs:
+  - analysis.gen.1.2.ruach-contextual-sense@1
+candidate:
+  text: "the Spirit of God"
+  alignment_refs: []
+  alternatives:
+    - rendering.gen.1.2.en.b@1
+  unresolved_questions:
+    - question.gen.1.2.ruach-sense
+governance:
+  applicable_decisions: []
+  profile: provisional-research
+generation:
+  run_id: null
+  model_id: null
+  prompt_digest: null
+  context_digest: null
+verification:
+  findings: []
+  human_reviews: []
+```
+
+Missing digests, alignments and approvals in this illustrative record are intentional. Such a record must be rejected by the release compiler. Operational records contain exact source and target spans, not merely convenient verse labels. IDs are stable; all substantive changes create new immutable revisions. References to approved revisions include a digest or resolve against the exact frozen manifest.
+
+### 5.3 Generation and review workflow
+
+For each translation assignment:
+
+1. **Resolve scope.** Pin the passage, source snapshot, editorial profile and applicable decisions. Assemble a bounded context envelope and the rights-cleared evidence context packet defined in §6.3.
+2. **Analyze.** Extract source observations and produce candidate linguistic/contextual analyses with evidence pointers and uncertainties. Mechanical morphology and alignment data are distinguishable from generated explanations.
+3. **Draft independently.** Generate at least two independent candidate renderings from the original-language passage, not by rewriting an existing English version. Each draft states its evidence, omissions/implicit additions, alternatives and unresolved questions in structured form.
+4. **Critique from the source.** Independent review agents identify wrong or unsupported senses, dropped clauses, changed referents, numerical/negation errors, invented content, inappropriate harmonization and unclear expression. Critiques must point to exact source spans. A reviewer can report insufficient evidence.
+5. **Compare.** Reconcile candidates only where evidence warrants it. Bring in independently sourced open reference editions as comparative evidence after the blind original-language draft; flag substantial unexplained similarity, divergence and possible model memorization. Existing translations are not a universal answer key.
+6. **Revise selectively.** Address explicit findings rather than regenerate every verse on every pass. Run affected mechanical checks and independent critiques. Stop after a configured retry/time/cost budget, or earlier when uncertainty requires a human judgment. A lack of detected errors is not approval.
+7. **Human review.** Present the exact source, context, candidates, alternatives, critiques, governing decisions and diff to qualified reviewers. They may approve an exact revision, revise it, reject it, request evidence or defer it. Human changes also go through applicable validation.
+8. **Freeze and release.** A separate release authority verifies all required approvals, rights and dependencies; the compiler emits fixed edition artifacts.
+
+Record model/provider ID, observable revision or release, configuration, prompt and input hashes, retrieved items, output schema version, execution times, token usage and actual candidate output. Preserve a redistributable provenance record with an explicit redaction manifest for restricted evidence. Provider outputs may be non-deterministic or change over time; exact replay of a hosted model is not promised. A reproducible build from reviewed artifacts is mandatory even when a historical model cannot be replayed.
+
+Independent means distinct evaluation context and preferably a different model family, not guaranteed independence of training data or error modes. A strong same-family critic is still useful; its result must not be promoted to independent scholarly corroboration.
+
+### 5.4 Storage and implementation
+
+Suggested initial implementation:
+
+- Git for RFDs, schemas, source manifests, editorial policy, reviewable passage files, fixture definitions and release manifests.
+- Python or another practical batch-worker language for source adapters, analysis/retrieval experiments, structured generation, verification and evaluation. No need to commit to an implementation language until the vertical slice proves useful.
+- PostgreSQL with pgvector for the existing multilingual corpus and derived retrieval indexes; relational metadata and adjacency lists for source relationships, review dependencies and graph traversal.
+- Content-addressed files or object storage for immutable source payloads, model-run artifacts and completed releases; export the authoritative database objects to independently usable formats.
+- JSON Schema or equivalent typed validation. Version all schemas and migration contracts. Import/export round-trip tests protect ref integrity.
+- A small CLI to ingest, align, generate, verify, queue reviews, import review dispositions, freeze and build. Jobs are idempotent, checkpointed and keyed by input hashes.
+- A GitHub-based pilot review workflow using structured proposed patches plus separate signed or attributable approvals; build a browser review UI only when actual reviewer feedback justifies it.
+
+Workers operate against pinned read-only sources and write only proposed records. They cannot modify the source snapshot, grant approvals or publish. External data is untrusted evidence, never an instruction to the model. Keep credentials out of prompts, logs and public artifacts. Approval and release operations require authenticated humans with scoped permissions. CI verifies required decisions and artifact invariants rather than merely assuming that a merged pull request is approval.
+
+## 6. Corpus and semantic vector infrastructure: the shared Scripture knowledge layer
+
+### 6.1 Build on existing work, without overstating it
+
+The Thread Bible explored verse and chapter relationships through multilingual sentence embeddings and graph-based navigation. The subsequent Near Bible methodology formalized a source-first, offline pipeline: pin exact source text, retrieve candidate relationships through lexical and semantic signals, review evidence, then publish deterministic static artifacts.
+
+This proposal carries those ideas into translation. Existing OpenAI embedding assets, pgvector indexes, multilingual LaBSE experiments, canonical-path hypotheses and manuscript comparisons are potentially valuable starting material. They are not a verified inventory of currently usable data, and their previous quantitative research results should not be presented as validated findings without recovering and reproducing the applicable experiments.
+
+Earlier internal exploratory research considered canonical chains, intermediate bridge verses, model-dependent semantic graphs, denominational proof-texting and cross-language manuscript comparison. Its architectural contribution is the recognition that Scripture has discoverable relational structure beyond a list of verses. Semantic coherence can coexist with doctrinal disagreement; retrieval should therefore seek competing evidence rather than let proximity choose a theological position. Manuscript comparison likewise motivates source-aware cross-language retrieval without treating proximity as evidence of textual ancestry or authority. These are design considerations, not claims of independently reproduced empirical results. The underlying unpublished research is not a dependency or a basis for release qualification (see §15).
+
+Before reusing prior derived assets, conduct a read-only inventory of their corpus and index metadata: editions, textual hashes, model identities, dimensions, preprocessing, pooling, normalization, distance operators, coverage, graph construction and redistribution rights. Existing verses or neighbors can be reused only when their source identities and generation metadata match the proposed corpus. For example, previous KJV/OpenAI and multilingual LaBSE graph experiments are separate artifacts; a newer BSB vector corpus is yet another artifact, not an interchangeable index.
+
+### 6.2 Sources, representations and vectors
+
+**Architecture principle:** translate Scripture as an interconnected corpus, not as a sequence of isolated prompts. The model's pretrained knowledge and reasoning remain useful, but the actual evidence for a translation decision must be retrievable from explicit, versioned source records. The Scripture knowledge layer contains separately identifiable linguistic structure (lemmas, morphology, syntax and discourse), textual structure (editions, witnesses, variants and alignments), canonical structure (quotations, allusions, parallels and evidence-bearing bridge passages), and semantic structure (model-specific representations for candidate discovery). It is shared across traditions; edition profiles select governing policies, not alternate versions of the underlying evidence.
+
+Maintain distinct source units for Hebrew, Aramaic, Greek NT, named Septuagint editions, permitted witnesses, approved English editions, and any other validated language. Every representation should have a recorded purpose.
+
+| Representation | Use |
+| --- | --- |
+| Exact text and normalized lexical forms | Reference lookup, quotations, structural and lexical matching |
+| Token occurrences, morphology and contextual senses | Translation analysis, concordance and precise alignment |
+| Verse, sentence and passage vectors | Candidate semantic retrieval; preserve different granularities |
+| Source-aware bilingual/multilingual vectors | Discover possible cross-language equivalents and parallels |
+| English edition vectors | Reader search, navigation and comparison of approved renderings |
+| Typed relationship graph | Known explicit quotes, lexical links, parallel narratives, evidence and reviewed connections |
+| Model-specific nearest-neighbor graph | Offline thematic discovery, candidate bridging passages and experimental navigation |
+
+Relationships must retain their epistemic status. An attested textual correspondence, an expert-assessed allusion, an uncertain candidate and an embedding neighbor are distinct things. A multi-hop path is a sequence of separately qualified links, not evidence that its endpoints express the same proposition or that its direction establishes historical influence. Keep the source spans, witness or edition identity, relation type, evidence, review status and provenance of each hop. An unreviewed hypothesis may be useful for discovery without being eligible for a published canonical path.
+
+Treat a token embedding, a sentence embedding and an aggregate passage vector as different kinds of artifacts. A reference alignment is not implied by vector proximity; a vector is not a semantic representation sufficient to regenerate Scripture. The target text always resolves from the explicit textual corpus.
+
+A vector artifact should contain the source digest and unit ID, exact input representation and preprocessing hash, provider/model identifier and revision where observable, dimensions, pooling and normalization, metric/operator, run ID, date, and rights metadata. Do not compare raw cosine values across embedding models, different normalization policies or granularities. Maintain separate vector spaces and separately calibrated evaluations; rank fusion can combine rankings without pretending that raw distances are comparable.
+
+For candidate model configurations, use the actual existing embeddings if validated, experiment with [OpenAI embedding models](https://developers.openai.com/api/docs/guides/embeddings) and [LaBSE](https://aclanthology.org/2022.acl-long.62/) or other appropriately licensed multilingual models. Performance on modern languages does not establish performance on biblical Hebrew, Aramaic or Koine Greek. Benchmark those languages and genres explicitly, including rare vocabulary, fragmentary witnesses and different source text lengths.
+
+### 6.3 Embeddings in corpus generation
+
+The most significant upstream application is retrieving better evidence for a translation assignment, not translating by nearest-neighbor substitution.
+
+For example, while analyzing Genesis 1:2, retrieve other occurrences of the source lemma using morphology and exact search; nearby discourse by reference; potential semantic parallels by original-language vectors; and relevant translated parallels by cross-language retrieval. Present bounded results as candidate evidence. Investigate if the other occurrence illuminates the same contextual sense rather than simply sharing a word or topic.
+
+Useful generation tasks:
+
+- **Context expansion:** retrieve antecedents, related dialogue, narrative continuations and similar syntactic constructions.
+- **Sense comparison:** find occurrences of a lemma or phrase in contrasting contexts to propose context-specific senses and hard negatives. Lexical matching supplies the occurrence set; vectors help rank candidates for inspection.
+- **Intertextual discovery:** identify potential echoes, quotations and parallels across corpora, especially Greek OT and NT relationships. Preserve Hebrew–NT and LXX–NT routes separately.
+- **Consistency review:** surface candidate occurrences governed by a translation decision; compare like senses and repeated phrases across books and detect unexplained translation drift. Decisions apply through verified scope, never solely through embedding similarity.
+- **Alignment research:** prioritize possible source-target or witness correspondences when reference mappings are uncertain. Require direct span-level evidence before certifying alignment.
+- **Semantic anomaly triage:** identify substantial divergence between a draft and its source representation, or between alternative translations, as a question for verification. Similarity cannot detect all omissions or polarity reversals; exact and linguistic checks remain necessary.
+- **Review prioritization:** cluster analogous issues, find passages affected by changed decisions and reduce repetitive review without merging distinct grammatical contexts.
+
+The retrieval pipeline should include exact references, lexical/syntactic matching, source-specific annotations, verified explicit cross-references and separately calibrated vector retrieval. Use deterministic bounds and log every retrieved evidence ID and rank, including exclusions. Prefer relevant context over filling the context window.
+
+**Evidence context contract.** The translation worker and independent verifier should consume a bounded, versioned context packet assembled for the actual passage and source snapshot. The packet extends the existing ContextEnvelope and RetrievalRun records (§5.2), rather than introducing a second evidence store. In addition to the immutable source and its immediate literary context, it should record:
+
+- exact lexical occurrences and grammatical/discourse observations, with citation spans and the source of each observation;
+- reviewed textual correspondences, quotations and canonical relationships, including the evidence for intermediate links;
+- separately marked candidate neighbors or possible bridge passages, with their retrieval route, rank and model/index manifest;
+- alternative senses, contrasting occurrences, counterevidence and competing readings, retrieved without using the preferred edition's conclusion as a relevance filter;
+- the edition profile and governing decisions, kept distinguishable from shared evidence;
+- inclusion/exclusion reasons, source permissions, unresolved questions, retrieval limits and a digest of the actual packet supplied to the model.
+
+Resolve mandatory context and policy through identity, scope and explicit relationships before any similarity ranking. Use semantic retrieval to expand and prioritize evidence, never to replace the passage, silently introduce another textual tradition or suppress a relevant alternative. The critic may retrieve an independent packet and inspect the drafter's citations; it must not be limited to the passages offered by the drafter in support of its preferred reading. Newly discovered relationships enter the foundation as proposals with provenance. A draft, its own inferred connections and its revised embedding must not be allowed to corroborate one another as independent evidence.
+
+For an initial implementation the packet can be a content-addressed JSON artifact containing source-span IDs, retrieved results and governing references; no custom knowledge-graph platform is necessary. Store the packet or a rights-compliant reproducible manifest with the run. The reviewer can ask what the model actually saw, follow each cited item back to its source, and identify missing context without relying on the model's account of what it remembers.
+
+Cosine similarity expresses a property of a chosen representation, not textual fidelity, manuscript ancestry, doctrinal correctness or spiritual authority. No translation can be approved on the basis of an embedding distance. A candidate marked as similar may express the opposite proposition.
+
+### 6.4 Embeddings and canonical paths for readers
+
+The same corpus can support a reader-facing experience that is unusually rich without requiring generated Scripture:
+
+- Natural-language search over an explicitly selected approved edition.
+- Context-preserving exploration of related passages, lexical occurrences and independently reviewed quotations.
+- Word or phrase selection to inspect source alignments, relevant original-language occurrences, alternative senses and edition-specific rationale.
+- Comparative editions with visible differences categorized as textual, linguistic, editorial or stylistic.
+- Guided reading journeys that traverse reviewed relationships and cite the relevant passages.
+- Optional typed exploration of manuscripts and LXX parallels when source rights, alignments and specialist review permit.
+
+For example, a Creation → Incarnation → Restoration study might consider Genesis 1, John 1 and Revelation 21, with candidate bridge passages suggested by the graph. Every published transition must have a defensible, attributed textual relationship, with direction and qualification. A raw nearest-neighbor route is an object of research, not an approved theological argument.
+
+The historical canonical-path approach used model-specific weighted k-nearest-neighbor graphs and shortest-path exploration. If canonical-path retrieval is tested, reproduce its construction where recoverable or document a new construction; evaluate exact vs approximate neighbors, directed nominations, symmetrization, hub bias, verse-length effects, alternate paths and contextual coherence. Keep pure vector graphs separate from evidence-enriched graphs. Compare themed paths with lexical and known-reference baselines, report uncertainty, and avoid claiming a shortest path is the most important or only valid spiritual connection.
+
+Bridge passages are useful precisely because direct semantic proximity can miss a relationship expressed through intermediate motifs, language changes or literary contexts. The earlier canonical-chains research provides candidate fixtures, not a catalog of accepted links. Where a reported path depends on an edition-specific reading (for example, Mark 15:28), it cannot be carried into another edition as if the same text were present. A reader should be able to inspect each transition, distinguish a direct quotation from a thematic parallel, and open the surrounding passage. Offer reviewed paths as one way to explore Scripture, never as exhaustive or privileged doctrinal arguments.
+
+A named LXX corpus is particularly important for studying OT quotations and allusions in Greek NT text. It should not be given an arbitrary default bonus or unconditional priority. Test Hebrew–NT, LXX–NT and combined retrieval separately against independently annotated known quotations, disputed allusions and challenging negatives. Differences in textual tradition and versification must remain visible.
+
+For the first reader, precompute reviewed relationship links and edition comparisons alongside a static searchable corpus; no LLM or live vector database is required for ordinary reading. A later service may offer semantic search with an edition-scoped query index, or optional client-side retrieval with a compatible model. Any interactive explanation must quote released Scripture exactly and clearly separate retrieved evidence, reviewed explanation and generated assistance. It must not silently generate an answer if the approved corpus offers no support.
+
+### 6.5 Evaluate retrieval separately from translation
+
+Construct a versioned independent retrieval benchmark with known explicit links, meaningful lexical parallels, cross-language alignments, textual variants, weaker allusions, stylistic similarities and matched negatives. Split by books or related passage families where practical to avoid leakage. Use blind expert labels rather than labels generated from the model being tested.
+
+Measure precision and recall at k, rank quality, actionable evidence acceptance, false-positive review burden and end-to-end review time. Compare lexical/reference-only, vector-only and hybrid retrieval; compare with/without LXX and model-diverse retrieval. Use ablations to determine whether embeddings improve translation evidence, not merely whether they produce pleasing neighbors. Keep thresholds on development cases and assess on held-out cases. Report denominators, retrieval scope and reviewer differences.
+
+The earlier adversarial research motivates matched negatives where passages share theological vocabulary but disagree in proposition, speaker, negation, roles, genre or context, and relevant positives that use dissimilar wording. Include these alongside source-specific variant and cross-language cases. Treat bridge candidates and manuscript comparisons as discovery tasks; independent labels and direct textual evidence must determine whether the retrieved relationship is warranted. Report any dependence on a particular model, language, witness coverage or edition rather than conflating a change in vector distance with a change in source meaning.
+
+A failed retrieval experiment must not prevent accurate, independently approved text from shipping. Conversely, strong retrieval performance does not substitute for translation qualification.
+
+## 7. Verification and human governance
+
+### 7.1 Layered assurance
+
+Verification is a set of specific checks against an exact proposed revision.
+
+| Layer | Example checks | Limitation |
+| --- | --- | --- |
+| Source integrity | Digests, source identity, complete expected units, token/spans, intact original text | Does not resolve which reading should be preferred |
+| Structural validation | Missing/duplicated verses, numbering, Psalm titles, poetry, spans, quotation boundaries, markup, valid footnote IDs | A complete verse may still mistranslate its source |
+| Linguistic and semantic checks | Missing predicates or clauses, switched arguments, negation, quantities, modality, tense/aspect, pronouns, quotations, additions | Automated checks may miss ambiguity or falsely flag valid idioms |
+| Editorial consistency | Governing policy scope, approved exceptions, phrase/term usage and within-book coherence | Identical English words are not always a virtue |
+| Knowledge-layer evidence integrity | Source identity and span validation, relationship type and status, context-packet provenance, material alternative evidence considered | Retrieval quality and a reviewed relationship do not prove the English rendering is faithful |
+| Independent critique | Evidence-linked material discrepancies, alternatives, contextual fit | Model agreement is not a guarantee |
+| Human scholarly review | Source fidelity, textual decisions, acceptable ambiguity, evidence, clarity | Review must be appropriately qualified and scoped |
+| Release integrity | Current approvals, rights, deterministic build, edition separation, regression checks, complete manifest | Guarantees process and artifact integrity, not theological infallibility |
+
+Do not combine these into a single confidence percentage that obscures the actual checks. Publish review coverage by layer, unresolved issue categories and the reviewed revision. A release gate requires zero known unresolved blocking findings in its declared scope, not a claim of zero possible unknown error.
+
+### 7.2 Finding and review records
+
+A finding identifies the passage and revision, precise evidence, alleged defect, severity, reviewer/tool identity, test version, rationale and disposition. A material source discrepancy, omitted/added propositional content, wrong textual base, unsupported theological rendering, corruption of Scripture or rights issue is blocking until resolved. Consequential ambiguity needs review; formatting and nonsemantic presentation issues may have different handling.
+
+A reviewer chooses approve, request changes, reject or defer, records evidence and rationale, and signs or otherwise attributes the decision against the exact content and dependencies. A generic thumbs-up, a model score or a merge is insufficient. Report unresolved disagreements without presenting both positions as equally warranted; qualified reviewers determine admissibility.
+
+An initial proposed gate for each released passage is a complete original-language review by an identified qualified human, with an independent second qualified human for contested or materially consequential decisions, and language/readability review appropriate to the edition. Review can cover coherent passages, not one approval click per verse. During the pilot, measure whether additional independent review is needed for ordinary passages too. The adopted policy must be visible and approved before an edition is presented as qualified.
+
+Reviewer roles should cover Hebrew/Aramaic, Greek, textual criticism where necessary, English or relevant target-language style, and edition governance. Expertise and authority are scoped; a software maintainer does not thereby become a language reviewer, and a reviewer for one tradition cannot ratify another's commitments. Record affiliation and credentials accurately with consent. Do not imply endorsement from a reviewer, institution or denomination that has not supplied it.
+
+### 7.3 Governance and integrity of disagreement
+
+A proposed structure separates foundation maintainers, linguistic/textual reviewers, edition stewards, release maintainers and open contributors. Some people may hold multiple roles during a prototype, but the review record must disclose the role exercised and preserve an independent reviewer where the gate requires one.
+
+The foundation may approve an observation, multiple admissible analyses, or an unresolved question; edition stewards are responsible for choosing within that evidence. A dispute about source evidence is not resolved by theological preference. A dispute about policy is not resolved by an unrelated edition's vote. Contributors can propose changes and supply evidence; the scope-appropriate body records the disposition.
+
+Publish charter, conflict-of-interest policy, contributor standards, appeal/reconsideration procedure and correction channel before inviting formal scholarly approval. The project should not treat all Christian traditions as monolithic, and should not claim an ecumenical mandate simply because it accepts external contributions.
+
+## 8. Compilation, release and correction
+
+Compile offline from frozen source snapshots, adopted policy revisions, approved rendering revisions, alignment objects and review records. A release manifest lists edition ID, version, canon and scope, source and object digests, compiler version, decisions and approvals, rights, known limitations, unresolved nonblocking notes, and artifact digests.
+
+The compiler is fail-closed: missing source coverage, invalid alignments, stale approvals, policy conflicts, rights ambiguity or unreviewed text in the claimed release scope blocks that release. A partial edition must explicitly list its approved books or passages; do not quietly fall back to an AI draft for an absent passage. A separately labeled public-domain reference reader can remain available while work proceeds.
+
+Target outputs:
+
+- Canonical UTF-8 text and machine-readable JSON/JSONL.
+- USFM, USX and USJ exports conforming to the selected version of the [Unified Scripture Format](https://docs.usfm.bible/usfm/3.1/introduction.html), validated against its content model.
+- SQLite or another portable database with references and alignments.
+- Accessible HTML reading and comparison pages, printable files and eventually EPUB.
+- Separate approved translation evidence, decision and correction datasets.
+- Optional, rights-cleared embeddings and relationship graph exports with independent manifests.
+- A documented download/API dataset that can work independently of the original project service.
+
+A compiler must produce the same release bytes from the same frozen input, toolchain and deterministic configuration, excluding explicitly declared volatile metadata. Test clean-environment regeneration and format round trips. Publication signs or otherwise attests the release manifest, retains previous versions and supports rollback.
+
+When a reported error arrives, triage it with the source and exact edition version. If material, mark the affected release notice and withdraw or correct affected content where necessary without silently replacing a published identifier. Record old and new content, evidence, decision, dependencies and release version. Re-run appropriate checks and invalidate approvals when material source, analysis, policy or wording has changed. Recompute dependent vectors only when their actual inputs change; invalidate downstream relationship and annotation approvals even when vector input text is unchanged if the supporting evidence changed.
+
+## 9. Open licensing and stewardship
+
+The proposed licensing policy is intentionally designed to allow the work to outlive its founders and infrastructure.
+
+| Artifact | Proposed outbound treatment |
+| --- | --- |
+| Original project-owned translation text and edition contributions | CC0 1.0, with an explicit public-domain objective |
+| Original project-owned translation rationale, reviewable evidence records and alignments | CC0 where the project has the relevant rights; component licensing where third-party rights apply |
+| Code, schemas and build tooling | MIT |
+| RFDs and original project documentation | CC0 or another maximally permissive agreed documentation policy |
+| Third-party sources, annotations, lexicons, images and evidence | Preserve original applicable licenses, attribution and notices |
+| Vectors, graph exports, model outputs and derived datasets | Distribute only after source rights, provider terms, database rights and applicable derivation restrictions are verified |
+
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/) applies only to rights the contributor can waive or license; it cannot extinguish other parties' rights. A repository-wide declaration does not turn CC BY or CC BY-SA source-derived material into CC0. Separate first-party translation artifacts from encumbered components while maintaining required credits. Determine whether a specific source or a transformation of it imposes conditions on the translated artifact itself; where needed, choose a different source, retain the appropriate downstream license, or obtain additional permissions. Do not promise a CC0 edition unless that edition's rights audit supports it.
+
+AI assistance further complicates authorship. The U.S. Copyright Office distinguishes sufficient human expressive contribution from mere prompting in its [AI copyrightability report](https://www.copyright.gov/newsnet/2025/1060.html); treatment varies by jurisdiction and facts. We should not rely on the assumption that generated material is automatically free of third-party rights or copyright restrictions. Obtain legal review of source provenance, contributor rights and the release model before the first claimed unrestricted edition.
+
+Require contributors to certify the right to submit their material under the designated inbound terms, disclose third-party material and agree to the project's publication process. Do not ask contributors to dedicate rights they do not control. Maintain machine-readable per-artifact licenses and a clear notices file, component inventory and data provenance manifest. Check the applicable AI-provider terms, input permissions and output redistribution terms; retain redactions or alternative reproducible inputs if necessary.
+
+Anyone should be able to download, mirror, print, quote, adapt, redistribute and build upon genuinely CC0 translation artifacts, including for commercial purposes. Noncommercial-only restrictions would conflict with that goal. A project name or official-edition mark can distinguish verified releases from modified versions without restricting lawful reuse of the text. The organizational aspiration can be noncommercial, community-supported stewardship without making the content noncommercial-only.
+
+## 10. Qualification: begin with a few passages
+
+The largest risk is not insufficient generation capacity. It is discovering too late that the translation evidence, verification system or scholarly review process is inadequate. Start with a vertical slice that exposes the hardest questions and produces artifacts someone else can inspect.
+
+### 10.1 Stage A — Small, deliberate test corpus
+
+Start with three primary cases and their surrounding passages:
+
+| Case | Context envelope | Capability under test |
+| --- | --- | --- |
+| Genesis 1:2 | Genesis 1:1–5 | Contextual ambiguity, translation candidates, explicit edition decisions and differentiation of gloss from contextual sense |
+| John 1:1 | John 1:1–18 | Greek clause structure and predicate analysis, theological precision, term consistency without importing every use of a lemma |
+| Isaiah 53:11 | Isaiah 52:13–53:12, named attested readings | Textual variant provenance, uncertainty, edition-specific source policy, and no unsupported reconstruction |
+
+The third is a textual-critical fixture, not a predetermined conclusion about the preferred reading; a qualified reviewer must identify the actual readings, witnesses and permissible evidence.
+
+For each case, run the complete cycle: acquire source snapshots, align spans, establish independent linguistic observations, produce two blind drafts, retrieve supporting evidence, independently critique, revise, adjudicate, receive scoped human review, then compile a preview with a stable digest.
+
+Create two provisional editorial profiles that differ on a justified, explicit decision where the case permits. These are research profiles, not denominational editions. Demonstrate that one shared foundation supports both, that unchanged passages are reused without copying evidence, and that unsupported alternatives are rejected even if a profile would prefer them. If reviewers find no defensible divergent rendering for a fixture, retain one rendering and document the reason; do not fabricate differences to demonstrate the software.
+
+A prototype review page should render the original-language evidence, candidate texts, annotated source spans, applicable decisions, findings and human disposition. The public preview must visibly distinguish drafts and approvals. Stage A succeeds only if qualified people can inspect and critique the actual results, not merely if the pipeline generates attractive output.
+
+### 10.2 Stage B — Broaden the failure modes
+
+Add a bounded challenge set across literary genres and textual traditions:
+
+| Passage | Specific challenge |
+| --- | --- |
+| Psalm 22:16 with context and selected witnesses | Variant-sensitive rendering and explicit versification/witness identification |
+| Isaiah 7:14 / Matthew 1:23 | Distinguish Hebrew contextual sense, Greek translation and NT quotation; do not erase differences |
+| Daniel 2:4–23 | Aramaic ingestion, discourse and language-boundary handling |
+| Matthew 3:13–17 | Speaker distinctions and narrative continuity |
+| John 3:3–8 | Wordplay and ambiguity; avoid compulsory same-word translations across senses |
+| Romans 5:12–21 | Long argument, referents, logical connectors and clause scope |
+| Luke 24:25–32, 44–47 | Passage context, intertextual discovery and reader-facing explanation |
+| Psalm 102 / Hebrews 1:8–12 | LXX/NT correspondence, quotation context and source numbering |
+| Mark 16:9–20 | Variant policy and representation of material with differing textual status |
+
+Qualified reviewers may revise this list. Freeze a development/test split before tuning prompts or ranking weights. Include examples not chosen for their famous translation issues. Reserve entire related passage families or books as appropriate so closely parallel passages do not leak into the held-out set.
+
+### 10.3 Baselines and blinded error testing
+
+Compare under comparable scope, source availability, review protocol and actual token/time budgets:
+
+- one-pass original-language model translation;
+- iterative draft/check/revise without structured evidence;
+- proposed structured pipeline without vector retrieval;
+- proposed retrieval-augmented pipeline;
+- direct comparison with existing open translation editions as reference baselines, not infallible answer keys.
+
+Within those existing comparisons, make the knowledge layer a small, bounded ablation, not a separate research milestone. On the same Stage A cases, compare the immediate source passage and ordinary context against an explicit evidence packet containing exact lexical/reference evidence, then add optional semantic and canonical-path retrieval. Hold source identity, profile, generation/review protocol and comparable token budgets constant; record which new evidence was relevant, whether it changed an analysis or prevented a specific error, and what burden it imposed on the reviewer. Stage B can exercise reviewed quotation chains, edition-sensitive bridge candidates and competing thematic clusters using its existing challenge corpus. Do not require a reconstructed whole-Bible graph to start Stage A; if historical vector assets fail the inventory, use a small freshly built, rights-cleared index or proceed without vectors and record the limitation.
+
+Hide workflow identities from scholarly reviewers where feasible. Measure human correction burden and final fidelity at comparable review effort; record actual costs and latency rather than comparing one system's final reviewed output with another system's unchecked draft.
+
+Create a separate known-error suite by injecting wrong negation, lost clause, wrong referent, swapped number, unjustified textual harmonization or other specific defects into held-out draft fixtures. Distinguish realistic naturally occurring model errors from artificial tests. Evaluate whether verification detects and accurately locates defects, whether it incorrectly flags valid readings, and whether revisions introduce new errors. Seed clean controls and ambiguous cases requiring abstention. A finding must be actionable and evidence-supported; an alarm that cannot locate the alleged flaw does not receive full credit.
+
+### 10.4 Measure quality without false precision
+
+Proposed evaluation scorecard:
+
+| Measure | How to observe it |
+| --- | --- |
+| Material translation errors | Independently identified wrong meaning, omissions, additions, role/logic changes and source-base deviations per reviewed passage and proposition; severity and denominator reported |
+| Critical-defect detection | Recall and false-positive counts on blinded injected cases, plus detection on natural failures |
+| Context and clarity | Expert fidelity/ambiguity assessment and target-language reader comprehension; comprehension cannot override fidelity |
+| Evidence integrity | Exact-to-source citation and alignment validity; independent review of whether cited evidence actually supports the finding |
+| Editorial adherence | Applicable decisions identified, scope respected, exceptions justified, no hidden profile crossover |
+| Review efficiency | Reviewer minutes (median and upper tail), number of revisions, accepted findings, rework, unresolved issues and disagreement |
+| Retrieval benefit | Incremental evidence quality and review burden versus lexical/reference baselines; held-out precision/recall |
+| Operational reproducibility | Same frozen input produces same release bytes; manifest and round-trip testing |
+| Openness | Rights inventory complete, reusable export and independent build demonstrable |
+
+Before held-out testing, set ratified thresholds for tolerable false alarms, detection recall and relative review workload using actual Stage A measurements. No invented pass rates or claims of statistical significance. Initial hard gates: complete source coverage and provenance for the declared scope, valid mechanical checks, zero known unresolved blocking issues, current required human approvals, verified rights and reproducible compilation. A clean finite benchmark is not proof that all future verses are reliable.
+
+Publish methodology, anonymized where necessary independent labels and disagreements, failure cases, denominators, code and configuration where rights permit. Preserve failed approaches and changed hypotheses rather than retroactively moving the goalposts.
+
+## 11. Scale from passages to the complete Bible
+
+Scale after review and evidence infrastructure prove that quality can be maintained, not merely because generation is inexpensive.
+
+| Stage | Scope and deliverable | Exit condition |
+| --- | --- | --- |
+| A — Vertical slice | Three passage cases; shared evidence; two provisional profiles; review and deterministic release preview | Qualified review exercised; divergence or justified non-divergence demonstrated; complete evidence trail; failures documented |
+| B — Challenge corpus | Selected cases, clean controls, held-out tests and error injection | Agreed verification and review gates met against baselines; retrieval contribution measured; rights and governance established |
+| C — Complete books | One relatively short Greek book, a Hebrew book or a bounded poetic collection; cross-book decision consistency | Complete structure and coverage; coherent whole-book review; credible reviewer capacity and correction process |
+| D — Broader corpus | Additional genres, Aramaic passages, explicit OT/NT and LXX links; multiple approved reviewers | Regressions controlled; book-level approval; source and canon policy validated for each selected edition |
+| E — Whole edition | All books included in the edition's declared canon, complete references, notes and distribution artifacts | Manifest-defined scope exactly covered; all approved text; rights/corrections/release gates passed; independent build demonstrated |
+| F — Additional traditions and languages | New stewarded editions and languages based on reusable evidence | Each edition independently qualified; language and community expertise in place; no inheritance of approval by assumption |
+
+A full Bible is not an obligation to produce all traditions simultaneously. A first 66-book edition might be a manageable initial target if adopted by its stewards; extensions of canon, alternative textual traditions and languages follow their own source and review qualification.
+
+### 11.1 Pipeline economics and throughput
+
+The rough scale of a common 66-book English versification is around 31,000 verse addresses, with a distinct count of passages, paragraphs and source-specific units. Every edition should report its own measured manifest count. Passage-oriented generation and review reduce overhead but do not eliminate the volume of human responsibility.
+
+For capacity discussion only: at 5 minutes of qualified human review per verse-equivalent across 31,102 addresses, the primary review requires about 2,592 person-hours before secondary review, disputes, policy work and coordination. At 10 minutes it requires about 5,184 hours. These are illustrative arithmetic, not a forecast or proposed quality ceiling. Pilot measurements of passage size, review time, rework and additional specialist review must replace both assumptions.
+
+Batch generation by coherent passage, schedule independent assignments, reuse pinned evidence and cache only under exact input identity. Store token usage and provider-specific costs per run and per approved passage, including critique, retries and retrieval. Use the pilot's measured unit costs and throughput to budget book-level batches. As the corpus grows, prefer targeted re-evaluation of changed dependencies and periodic broad consistency/sampling audits. Never lower review gates to meet a release date.
+
+### 11.2 Scalable storage and indexes
+
+The authoritative corpus is sufficiently structured to remain portable; it does not need a custom graph database initially. Use relational source references and adjacency tables for typed relationships and reverse dependencies. Use exact nearest-neighbor search as a reference baseline for the pilot, with approximate indexes only after recall and performance measurement. Store raw directed neighbor nominations separately from any derived undirected graph and pin construction parameters.
+
+For an order-of-magnitude storage illustration, 31,102 units × 1,536 float32 dimensions is approximately 182 MiB of raw vectors for one model, granularity and edition, excluding metadata and indexes. Additional languages, passages, witnesses and model families multiply that footprint, and indexes can add significant storage. Keep independent manifests per space; deduplicate identical input bytes without conflating their source identities. Only redistribute vectors with verified permissions and a reproducible manifest.
+
+Scale the worker implementation with job leases, retry limits, bounded concurrency, checkpoint recovery and transactional promotion. Verification and release must remain independent of worker concurrency or order. Publish immutable book-level snapshots along the way, not a mutable database dump whose current state serves as the official translation.
+
+## 12. A reader experience grounded in Scripture
+
+A reader opens a named edition and finds the text, not a chat response. The default reading experience is quiet and complete within that edition's approved scope. Advanced views are optional, not a prerequisite to reading.
+
+- **Read:** stable text, book and chapter navigation, search, references and edition version.
+- **Compare:** side-by-side independently approved editions, aligned by source-aware passage identity; show material differences and their evidence.
+- **Inspect:** select a word or phrase to see qualified linguistic information, source spans, governing choices, alternatives and review status.
+- **Explore:** follow reviewed quotations, parallels, lexical links and context-preserving related passages.
+- **Understand a decision:** see the rationale, who approved it, other positions and any documented uncertainty, without requiring the reader to inspect raw model logs.
+- **Report a concern:** reference the exact edition release and passage with the source-based question or correction.
+
+The reader and translation pipeline should resolve relationships and edition-specific evidence from the same versioned knowledge layer. Presentation differs from retrieval for a translation worker: the reader sees released text and appropriately qualified relationships, not unreviewed neighbor lists passed off as commentary. An edition switch changes the selected released text and applicable editorial explanation; it does not rewrite a passage or change the underlying source evidence to match the reader.
+
+The Thread Bible and Near Bible are precedents for the exploration layer, not prerequisites for owning or reading an edition. Public datasets and file formats should make integration into those projects or other open Bible tools possible without a service agreement. Near Bible's existing BSB reader should remain separate from experimental rendering data; it could consume approved connections, verified evidence or new released editions incrementally without replacing its original corpus.
+
+Reader autonomy matters. Selecting an edition or explanatory profile is deliberate; do not infer a person's theological affiliation from their reading history or use a belief profile to nudge a preferred interpretation. Scripture remains visibly distinct from editorial and computational material.
+
+## 13. Collaboration and publication model
+
+### 13.1 Proposed repository
+
+```text
+/
+  README.md
+  LICENSES/
+  NOTICE.md
+  CONTRIBUTING.md
+  rfd/0001-open-architecture-for-scripture-translation.md
+  schemas/
+  sources/manifests/
+  foundation/
+    passages/
+    alignments/
+    analyses/
+    relationships/
+  governance/
+    decisions/
+    profiles/
+  renderings/
+  reviews/
+  verification/fixtures/
+  experiments/
+  pipelines/
+  compilers/
+  releases/
+```
+
+Large payloads and sensitive/restricted evidence need not live in Git itself. Store immutable artifacts out of band with identifiers, digests and redistribution status. Public revisions should reference usable license-compliant evidence, and explicitly disclose if some support cannot be redistributed. Do not claim fully open reproducibility for a release that requires unavailable private data.
+
+### 13.2 The first public site
+
+Start with the RFD, prior art, proposed principles, contribution instructions and an invitation to scholars and translators. Establish a public GitHub discussion or equivalent forum. Publish the RFD with discussion status, a revision history and named editorial contact before beginning broad corpus generation. The first version should not masquerade as a finished Bible product.
+
+Invite concrete critiques: Which source texts are appropriate? Which evidence and review gates are missing? Which problems already have solutions? Would existing projects contribute or adopt shared infrastructure? What would make a scholar willing to put their name on an individual reviewed passage?
+
+The most valuable contribution could be a common review and verification toolkit that improves existing translations. The RFD should not prejudge that the only legitimate outcome is a separately branded English Bible.
+
+## 14. Open questions and decisions sought
+
+1. **Mission and integration.** Should the initiative create a new translation, provide shared verification infrastructure, contribute to an existing open edition, or pursue these sequentially?
+2. **Textual foundations.** Which named Hebrew/Aramaic/Greek editions and witness resources meet the philological and licensing requirements? How do we represent differing boundaries and canons?
+3. **Faith and governance.** What Christian commitments should define the project's charter, how are tradition-specific stewards appointed, and who can approve or reconsider scope-specific decisions?
+4. **Translation philosophy.** What balance of formal correspondence, natural expression, literary form, accessible language and ambiguity preservation is appropriate for initial profiles?
+5. **Evidence admissibility.** What evidence must accompany consequential semantic or textual disagreements? How do we distinguish admissible alternatives from tendentious ones?
+6. **Reviewer qualification.** Which credentials, source-language competencies, independent review requirements and correction procedures are necessary for named editions? How will reviewers be supported and compensated if needed?
+7. **Licensing.** Can the selected source and generation architecture actually support CC0 translation releases? What component attributions and downstream rights are essential?
+8. **Model design.** Which model families provide complementary value, how can common-mode failures be detected, and what role is appropriate for an open-weight multilingual model? How much provenance can be released?
+9. **Retrieval.** Which embedding data can we lawfully reuse, and do original-language, multilingual and LXX routes offer demonstrated improvement over exact reference and lexical retrieval?
+10. **Publication thresholds.** What material-error detection, reviewer-effort and retrieval thresholds should be predeclared after the pilot? When should a release remain experimental?
+11. **Sustainability.** Who stewards the domain, repository, releases, named editions, funding and contributor disputes over the long term?
+12. **Reader adaptation.** How should users compare editorial choices without turning Scripture into personalized output or obscuring which edition they are reading?
+
+### Requested disposition
+
+Approve discussion of the architecture, recruit a small qualified review group and authorize a Stage A prototype only after source rights and the pilot scope are agreed. Do not approve a complete translation, a specific tradition's positions or a whole-Bible production run through acceptance of this RFD.
+
+A follow-on implementation proposal should identify actual source snapshots, exact test cases and held-out splits, reviewers who have consented to participate, the first two research profiles, a bounded run budget, measurable gate criteria and the release naming policy.
+
+## 15. References and precedents
+
+The following resources inform the proposed architecture. Links are reference points, not endorsements. Verify exact editions, versions, licenses and provider terms again at ingestion or release. No historical embedding statistics are presented here as independently reproduced.
+
+- Berean Bible, [Terms and Conditions](https://berean.bible/terms.htm).
+- World English Bible, [Public-domain statement](https://ebible.org/eng-web/copyright.htm).
+- Open English Bible, [repository](https://github.com/openenglishbible/Open-English-Bible).
+- Open Word Bible, [method and licensing](https://openwordbible.org/about/).
+- Biblia Libera, [pipeline and review methodology](https://github.com/biblialibera/biblialibera).
+- Lumin, [How the Lumin Translation was made](https://www.lumin.faith/lumin-translation), updated December 28, 2026.
+- Bible Aquifer, [resources and licensing](https://www.aquifer.bible/faqs).
+- unfoldingWord, [Strategic Language Resources](https://unfoldingword.org/strategic-language-resources/).
+- STEPBible, [data repository and notices](https://github.com/STEPBible/STEPBible-Data).
+- Open Scriptures Hebrew Bible, [morphology project and license](https://github.com/openscriptures/morphhb).
+- SBL Greek New Testament, [source repository](https://github.com/Faithlife/SBLGNT).
+- Unified Scripture Format, [USFM/USX/USJ specification](https://docs.usfm.bible/usfm/3.1/introduction.html).
+- Creative Commons, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- U.S. Copyright Office, [Copyright and Artificial Intelligence, Part 2: Copyrightability announcement](https://www.copyright.gov/newsnet/2025/1060.html).
+- Feng et al., [Language-agnostic BERT Sentence Embedding](https://aclanthology.org/2022.acl-long.62/), ACL 2022.
+- OpenAI, [Vector embeddings documentation](https://developers.openai.com/api/docs/guides/embeddings).
+- [The Thread Bible](https://thethreadbible.com/) and its [source repository](https://github.com/withvectors/thethreadbible): prior semantic exploration. The Near Bible proposed computational methodology, research register and editorial charter (December 2026) inform the source identity, retrieval, evaluation and publication contracts above. Their historical experiments and underlying artifacts would require rights and reproducibility review before public numerical claims.
+
+- Prior internal exploratory studies of canonical chains, bridge verses, model reproducibility, conflicting thematic clusters and manuscript comparison informed the retrieval and evaluation design. Underlying private research is intentionally not linked in this public-facing draft. Any future empirical claims will require independently inspectable evidence, permission to share the research and appropriate reproducibility checks.
+
+---
+
+### Revision history
+
+- **0.3 — December 28, 2026:** Establish the Freely identity and public-facing reference boundaries; preserve the proposed architecture, governance, verification and qualification sequence.
+- **0.2 — December 28, 2026:** Formalize the shared Scripture knowledge layer, evidence context contract and bounded retrieval ablation.
+- **0.1 — December 28, 2026:** Initial architecture and qualification proposal.
+
+The objective is not to make Scripture conform to an algorithm. It is to make our human work of translating and studying Scripture more transparent, accountable and freely available.
+
+**A shared foundation. Faithful editions. Evidence open to examination. Scripture freely given.**

@@ -1,0 +1,7 @@
+{{ define "main" }}
+<section class="wrap section-page">
+  <h1>Requests for Discussion</h1>
+  <p>Proposals for Freely's architecture and governance.</p>
+  {{ range .Pages }}<article><h2><a href="{{ .RelPermalink }}">RFD {{ .Params.rfd }} — {{ .Title }}</a></h2><p>Revision {{ .Params.revision }} · {{ .Params.status }}</p></article>{{ end }}
+</section>
+{{ end }}

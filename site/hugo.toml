@@ -1,0 +1,31 @@
+baseURL = "https://freely.faith/"
+languageCode = "en-us"
+title = "Freely"
+disableKinds = ["taxonomy", "term"]
+enableRobotsTXT = true
+
+[params]
+  preview = true
+  repository = "https://github.com/freelyfaith/freely"
+  description = "An open, verifiable foundation for translating, reading and understanding Scripture."
+
+[outputs]
+  home = ["html"]
+  page = ["html"]
+  section = ["html"]
+
+[markup.goldmark.renderer]
+  unsafe = false
+
+[markup.tableOfContents]
+  startLevel = 2
+  endLevel = 3
+  ordered = false
+
+[[module.mounts]]
+  source = "content"
+  target = "content"
+
+[[module.mounts]]
+  source = "../rfd"
+  target = "content/rfd"

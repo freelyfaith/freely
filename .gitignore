@@ -1,0 +1,5 @@
+/site/public/
+/site/resources/_gen/
+/site/.hugo_build.lock
+/site/.hugo_cache/
+.DS_Store
