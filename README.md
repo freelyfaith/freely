@@ -26,7 +26,7 @@ hugo server --source site
 hugo --source site --gc --minify
 ```
 
-Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes and additional RFD content. CI builds and checks the site; it does not deploy. The architecture diagram is a committed SVG in `rfd/diagrams/`, generated from its adjacent Graphviz source (no browser JavaScript required). The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
+Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes and additional RFD content. CI builds and checks the site; it does not deploy. The three architecture views use Mermaid source files (`.mmd`) in `rfd/diagrams/` with committed SVG exports (no browser JavaScript required). The RFD also enumerates the review branches and feedback paths that are not drawn in the forward-flow diagrams. When a diagram or its configuration changes, run `bash site/scripts/render_diagrams.sh` with Node.js/npm and a compatible browser available, then commit the source and updated SVG together. The script pins Mermaid CLI and records the source/configuration digest in each export. Normal Hugo builds require neither Node.js nor Mermaid. The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
 
 ## Licensing status
 

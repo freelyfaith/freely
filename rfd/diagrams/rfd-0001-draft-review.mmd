@@ -1,0 +1,13 @@
+flowchart TD
+    F["Shared evidence<br/>foundation"] --> G["Passage drafting"]
+    P["Editorial profiles<br/>and decisions"] --> G
+    R["Context and<br/>retrieval service"] --> G
+    R -->|"Independent<br/>evidence retrieval"| C["Independent critique<br/>and mechanical checks"]
+    G --> C
+    C --> Q{"Unresolved<br/>or defective?"}
+    Q -->|"Ready for human judgment"| H["Qualified human review"]
+    H -->|"Approve exact revision"| A["Approved passage<br/>revisions"]
+    classDef evidence fill:#e6eee8,stroke:#50665a,color:#24352c
+    classDef governance fill:#f2e9d6,stroke:#9b7437,color:#24352c
+    class F,A evidence
+    class P,H governance

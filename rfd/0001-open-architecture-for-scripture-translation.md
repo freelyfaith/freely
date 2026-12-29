@@ -201,7 +201,29 @@ A custom experimental compilation may be available for research, visibly designa
 
 The architecture separates source ingestion, evidence and candidate generation, verification, human governance, compilation, and reader delivery. Start as a modest offline-first system, not a sprawling distributed service.
 
-![Freely translation architecture: named source texts feed a shared evidence foundation and Scripture knowledge layer; governing decisions and retrieved evidence inform passage drafting and independent critique; qualified human review approves revisions for deterministic compilation and publication.](diagrams/rfd-0001-architecture.svg)
+**Evidence foundation**
+
+![Named source texts and linguistic resources are ingested, validated, pinned and aligned into the shared evidence foundation; the foundation and its Scripture knowledge layer provide context retrieval.](diagrams/rfd-0001-architecture.svg)
+
+**Drafting and review**
+
+![The foundation, governing editorial decisions and retrieved context inform passage drafting. Independent critique uses its own evidence retrieval. Findings go to qualified human review when ready, and only approval of an exact revision creates an approved passage.](diagrams/rfd-0001-draft-review.svg)
+
+**Edition compilation and release**
+
+![Approved revisions, governing decisions, the evidence foundation and release-eligible knowledge-layer evidence enter the deterministic edition compiler. The release manifest and text support reading, comparison, search and study.](diagrams/rfd-0001-release.svg)
+
+The diagrams show the main forward paths separately so the dependencies are readable. The remaining review branches and feedback relationships are explicit:
+
+| From | Condition | To |
+| --- | --- | --- |
+| Verification finding | Defect or unresolved issue can be addressed within the revision budget | Passage drafting |
+| Verification finding | No detected issue | Qualified human review |
+| Verification finding | Needs judgment or review budget reached | Qualified human review |
+| Qualified human review | Revise or reject the candidate; revision is a new proposal, not an approval | Passage drafting |
+| Approved passage revision | Versioned rebuild of eligible derived indexes | Scripture knowledge layer |
+
+The revision and rejection paths do not confer approval. A rejected or deferred candidate cannot enter the compiler.
 
 The Scripture knowledge layer is a logical view over the foundation, relationship records and derived search indexes described below, not another authoritative text corpus or a requirement for a separate service. Its reader-facing projection includes only evidence and relationships eligible for that release. The feedback from approved passages to the indexes is a versioned rebuild, not a hidden self-training loop. A draft index and a published index must not be conflated. Compilation from frozen inputs does not invoke a generative model.
 
@@ -392,7 +414,7 @@ The same corpus can support a reader-facing experience that is unusually rich wi
 
 For example, a Creation → Incarnation → Restoration study might consider Genesis 1, John 1 and Revelation 21, with candidate bridge passages suggested by the graph. Every published transition must have a defensible, attributed textual relationship, with direction and qualification. A raw nearest-neighbor route is an object of research, not an approved theological argument.
 
-The historical canonical-path approach used model-specific weighted k-nearest-neighbor graphs and shortest-path exploration. If canonical-path retrieval is tested, reproduce its construction where recoverable or document a new construction; evaluate exact vs approximate neighbors, directed nominations, symmetrization, hub bias, verse-length effects, alternate paths and contextual coherence. Keep pure vector graphs separate from evidence-enriched graphs. Compare themed paths with lexical and known-reference baselines, report uncertainty, and avoid claiming a shortest path is the most important or only valid spiritual connection.
+One candidate approach uses model-specific weighted k-nearest-neighbor graphs and shortest-path exploration. If tested, document the construction and compare it with simpler approaches; evaluate exact vs approximate neighbors, directed nominations, symmetrization, hub bias, verse-length effects, alternate paths and contextual coherence. Keep pure vector graphs separate from evidence-enriched graphs. Compare themed paths with lexical and known-reference baselines, report uncertainty, and avoid claiming a shortest path is the most important or only valid spiritual connection.
 
 One hypothesis is that intermediary passages may help readers discover relationships expressed through intermediate motifs, language changes or literary contexts that a direct similarity search misses. Build and independently label candidate paths for the pilot; do not assume any path is valid because a retrieval algorithm proposed it. Where a candidate path depends on an edition-specific reading (for example, Mark 15:28), it cannot be carried into another edition as if the same text were present. A reader should be able to inspect each transition, distinguish a direct quotation from a thematic parallel, and open the surrounding passage. Offer reviewed paths as one way to explore Scripture, never as exhaustive or privileged doctrinal arguments.
 
@@ -700,7 +722,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
-- **0.5 — December 28, 2026:** Frame semantic and canonical retrieval as testable hypotheses, explicitly decouple the architecture from existing implementations, and define an independent corpus and baseline.
+- **0.5 — December 28, 2026:** Frame semantic and canonical retrieval as testable hypotheses, explicitly decouple the architecture from existing implementations, and define an independent corpus and baseline; separate the architecture views and document feedback paths.
 - **0.4 — December 28, 2026:** Correct the Psalm 102 quotation reference, render the architecture as an accessible static diagram, and remove reliance on unpublished supporting documents.
 - **0.3 — December 28, 2026:** Establish the Freely identity and public-facing reference boundaries; preserve the proposed architecture, governance, verification and qualification sequence.
 - **0.2 — December 28, 2026:** Formalize the shared Scripture knowledge layer, evidence context contract and bounded retrieval ablation.

@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -26,6 +26,15 @@ jobs:
           echo "$HUGO_SHA256  $RUNNER_TEMP/hugo.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C "$RUNNER_TEMP" hugo
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Render Mermaid diagram exports
+        run: |
+          export MERMAID_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          bash site/scripts/render_diagrams.sh
+          python3 - <<'PY'
+          import base64, gzip, pathlib
+          for path in sorted(pathlib.Path("rfd/diagrams").glob("*.svg")):
+              print("MERMAID_EXPORT " + path.name + " " + base64.b64encode(gzip.compress(path.read_bytes())).decode())
+          PY
       - name: Build the site
         run: |
           hugo version

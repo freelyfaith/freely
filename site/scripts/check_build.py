@@ -1,5 +1,7 @@
 """Verify a built Hugo site in its configured indexing mode, without network access."""
 import argparse
+import hashlib
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 import tomllib
@@ -78,17 +80,36 @@ def main():
 
     home_path = ROOT / "index.html"
     rfd_path = ROOT / "rfd/0001/index.html"
-    diagram_rel = "/rfd/diagrams/rfd-0001-architecture.svg"
-    diagram_path = ROOT / diagram_rel.lstrip("/")
-    for path in (home_path, rfd_path, ROOT / "css/site.css", diagram_path):
+    for path in (home_path, rfd_path, ROOT / "css/site.css"):
         require(path.is_file() and path.stat().st_size, f"Missing artifact: {path}")
-    require(diagram_path.read_bytes() == (REPO / "rfd/diagrams/rfd-0001-architecture.svg").read_bytes(), "Generated site altered the architecture asset")
+    # The forward-flow views carry 19 edges. The RFD's review-flow table
+    # preserves the other three feedback relationships and both review outcomes.
+    expected = {
+        "rfd-0001-architecture": {"S->I", "I->F", "F->K", "F->R", "K->R"},
+        "rfd-0001-draft-review": {"F->G", "P->G", "R->G", "R->C", "G->C", "C->Q", "Q->H", "H->A"},
+        "rfd-0001-release": {"P->B", "F->B", "A->B", "K->B", "B->X", "X->W"},
+    }
+    diagram_links = []
     ns = {"s": "http://www.w3.org/2000/svg"}
-    diagram = ElementTree.parse(diagram_path).getroot()
-    require(diagram.tag == "{http://www.w3.org/2000/svg}svg" and diagram.get("viewBox"), "Invalid architecture SVG")
-    groups = diagram.findall(".//s:g", ns)
-    require(sum(g.get("class") == "node" for g in groups) == 14, "Architecture nodes missing")
-    require(sum(g.get("class") == "edge" for g in groups) == 23, "Architecture relationships missing")
+    config_path = REPO / "rfd/diagrams/mermaid-config.json"
+    for name, edges in expected.items():
+        relative = f"/rfd/diagrams/{name}.svg"
+        diagram_links.append(relative)
+        path = ROOT / relative.lstrip("/")
+        svg_source = REPO / f"rfd/diagrams/{name}.svg"
+        mermaid_source = svg_source.with_suffix(".mmd")
+        require(path.is_file() and path.stat().st_size, f"Missing diagram: {name}")
+        require(path.read_bytes() == svg_source.read_bytes(), f"Hugo altered diagram: {name}")
+        digest = hashlib.sha256(mermaid_source.read_bytes() + b"\0" + config_path.read_bytes()).hexdigest()
+        require(f"<!-- Mermaid source+config SHA-256: {digest} -->" in path.read_text(), f"Stale diagram export: {name}; run render_diagrams.sh")
+        pairs = re.findall(r"(?m)^\s*([A-Z])(?:\[.*?\]|\{.*?\})?\s*-->(?:\s*\|.*?\|)?\s*([A-Z])", mermaid_source.read_text())
+        require({f"{a}->{b}" for a, b in pairs} == edges and len(pairs) == len(edges), f"Architecture edges changed: {name}")
+        diagram = ElementTree.parse(path).getroot()
+        require(diagram.tag == "{http://www.w3.org/2000/svg}svg" and diagram.get("viewBox"), f"Invalid architecture SVG: {name}")
+        require(not diagram.findall(".//s:script", ns) and not diagram.findall(".//s:foreignObject", ns), f"Diagram is not static SVG: {name}")
+        nodes = {n for e in edges for n in e.split("->")}
+        rendered_nodes = [g for g in diagram.findall(".//s:g", ns) if "node" in g.get("class", "").split()]
+        require(len(rendered_nodes) == len(nodes), f"Architecture nodes missing: {name}")
 
     pages = {p: Page(p) for p in ROOT.rglob("*.html")}
     home = pages[home_path]
@@ -103,8 +124,13 @@ def main():
     require("Tradition-specific editions" in rfd_content, "RFD body incomplete")
     require("Hebrews 1:10–12" in rfd_content, "Corrected quotation reference missing")
     require("flowchart TD" not in rfd_content, "Unrendered architecture diagram")
-    require(any(i.get("src") == diagram_rel and i.get("alt") for i in rfd.images), "Architecture diagram missing accessible image")
-    require(diagram_rel in rfd.links, "Full-size diagram link missing")
+    for diagram_rel in diagram_links:
+        require(any(i.get("src") == diagram_rel and i.get("alt") for i in rfd.images), f"Architecture diagram missing accessible image: {diagram_rel}")
+        require(diagram_rel in rfd.links, f"Full-size diagram link missing: {diagram_rel}")
+    for transition in ("Defect or unresolved issue can be addressed within the revision budget",
+                       "No detected issue", "Needs judgment or review budget reached",
+                       "Revise or reject the candidate", "Versioned rebuild of eligible derived indexes"):
+        require(transition in rfd_content, f"Review/feedback relationship missing: {transition}")
     require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" in rfd.links, "RFD 0001 source link missing")
 
     if args.require_fixture:

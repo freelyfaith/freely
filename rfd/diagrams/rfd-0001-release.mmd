@@ -1,0 +1,11 @@
+flowchart TD
+    P["Editorial<br/>decisions"] --> B["Deterministic edition compiler"]
+    F["Evidence<br/>foundation"] --> B
+    A["Approved<br/>revisions"] --> B
+    K["Release-eligible<br/>evidence projection"] --> B
+    B --> X["Release manifest and<br/>distributable text"]
+    X --> W["Static reader, comparison,<br/>search and study"]
+    classDef evidence fill:#e6eee8,stroke:#50665a,color:#24352c
+    classDef governance fill:#f2e9d6,stroke:#9b7437,color:#24352c
+    class F,A,K,X,W evidence
+    class P governance
