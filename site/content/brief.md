@@ -32,7 +32,7 @@ Different editorial communities could develop separately governed, named edition
 
 ### An accountable translation process
 
-A translation decision would identify who made it, what it governs, why the choice is warranted, and what evidence might require reconsideration. A question raised during translation could be answered by the responsible qualified person and preserved for future contributors.
+A translation decision would identify who made it, what it governs, why the choice is warranted, and what evidence might require reconsideration. A question could be answered by the responsible qualified person; that answer, its scope and later reconsideration remain inspectable without rewriting past editions.
 
 AI may propose, retrieve, compare, flag potential errors and revise candidates. Qualified humans must adjudicate evidence and approve exact renderings. Named editions would be stable, versioned artifacts, not personal AI responses.
 
@@ -52,7 +52,7 @@ Once the work can be independently examined and qualified within available revie
 
 ### Freely reusable, responsibly stewarded
 
-The intended licensing direction is CC0 for eligible original translation and evidence artifacts and MIT for code, subject to actual source rights, contributor terms and appropriate approval. Public availability alone does not grant a license, and the proposal does not claim authority over third-party texts.
+The intended licensing direction is CC0 for eligible original translation and evidence artifacts and MIT for code, subject to actual source rights, contributor terms and appropriate approval. Draft independently from rights-cleared original-language evidence, not existing English wording; open reference comparisons follow source-first drafting. Public access is not permission for AI use or redistribution.
 
 ### An invitation, not an announcement of a translation
 
