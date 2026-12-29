@@ -8,6 +8,10 @@ date: 2026-12-28
 
 # Scripture, freely given.
 
+> *Freely you have received; freely give.*
+>
+> Matthew 10:8 (BSB)
+
 **An invitation to scholars, translators, churches and collaborators**
 
 Freely proposes an open foundation for the work of translating, reading and understanding Scripture. Our aim is not simply to produce another English Bible, but to make the evidence and judgments behind faithful translation easier to examine, preserve, correct and share.

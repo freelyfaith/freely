@@ -149,6 +149,7 @@ def main():
     require("/brief/" in home.links, "Homepage must link the brief")
     require("/rfd/0001/" in brief.links and "/rfd/0002/" in brief.links, "Brief must link both proposals")
     require("No Freely Bible translation" in " ".join(brief.content), "Brief qualification status missing")
+    require("Freely you have received; freely give." in " ".join(brief.content) and "Matthew 10:8 (BSB)" in " ".join(brief.content), "Brief Matthew 10:8 quote or attribution missing")
     require(f"{repository_url}/blob/main/site/content/brief.md" in brief.links, "Brief source link wrong")
 
     if args.require_fixture:
