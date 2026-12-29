@@ -3,3 +3,5 @@
 /site/.hugo_build.lock
 /site/.hugo_cache/
 .DS_Store
+__pycache__/
+*.py[cod]

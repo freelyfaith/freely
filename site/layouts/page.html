@@ -1,6 +1,6 @@
 {{ define "main" }}
 <div class="document wrap">
-  <aside class="document-nav" aria-label="Proposal contents">
+  <aside class="document-nav" aria-label="Page contents">
     <a href="{{ "/" | relURL }}">← Freely</a>
     <h2>Contents</h2>
     {{ .TableOfContents }}
@@ -13,7 +13,7 @@
   </details>
   <article class="prose">
     {{ .Content }}
-    <p class="document-links">{{ with .OutputFormats.Get "markdown" }}<a href="{{ .RelPermalink }}">Read Markdown</a> · {{ end }}{{ with .File }}{{ $source := .Path }}{{ if not (hasPrefix $source "rfd/") }}{{ $source = printf "site/content/%s" $source }}{{ end }}<a href="{{ site.Params.repository }}/blob/main/{{ $source }}">View Markdown on GitHub ↗</a> · {{ end }}<a href="{{ site.Params.repository }}/issues">Discuss the proposal ↗</a></p>
+    <p class="document-links">{{ with .OutputFormats.Get "markdown" }}<a href="{{ .RelPermalink }}">Read Markdown</a> · {{ end }}{{ with .File }}<a href="{{ partial "agent/source-url.html" $ }}">View Markdown on GitHub ↗</a> · {{ end }}<a href="{{ site.Params.repository }}/issues">{{ if partial "agent/is-rfd.html" . }}Discuss the proposal{{ else }}Discuss on GitHub{{ end }} ↗</a></p>
   </article>
 </div>
 {{ end }}

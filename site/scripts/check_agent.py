@@ -120,7 +120,7 @@ def check_agent(root, repo, config, require_fixture=False):
         _, markdown_body = markdown.split("\n---\n\n", 1)
         expected_body = body.replace("](diagrams/", f"]({url('rfd/diagrams/')}")
         require(markdown_body.strip() == expected_body, f"{ident} Markdown content differs from RFD source")
-        require(f"site_preview: {str(preview).lower()}" in markdown and canonical in markdown, f"{ident} transport metadata wrong")
+        require(f'kind: "request_for_discussion"' in markdown and f"site_preview: {str(preview).lower()}" in markdown and canonical in markdown, f"{ident} transport metadata wrong")
         for diagram in re.findall(r'!\[[^\]]*\]\(([^)]+)\)', markdown):
             if urlsplit(diagram).netloc == base.netloc:
                 asset(diagram)
@@ -145,6 +145,38 @@ def check_agent(root, repo, config, require_fixture=False):
             require("license" not in doc and "datePublished" not in doc, f"{ident} JSON-LD implies rights or release")
         require(all(t == "application/ld+json" for t in head.script_types), "Agent metadata introduced executable script")
 
+    if require_fixture:
+        # A non-RFD page has working alternate representations but must not be
+        # presented as a Discussion-stage proposal or enter the proposal catalog.
+        canonical = url("about-fixture/")
+        md = canonical + "index.md"
+        metadata = canonical + "index.json"
+        source = repo / "site/content/about-fixture.md"
+        raw = asset(md).read_bytes()
+        page_text = raw.decode("utf-8")
+        _, transport, body = page_text.split("---", 2)
+        source_body = source.read_text(encoding="utf-8").split("---", 2)[2]
+        page = json.loads(asset(metadata).read_text())
+        require(page["kind"] == "page" and page["title"] == "Ordinary page fixture", "Ordinary page misclassified")
+        require(page["schema_version"] == 1 and page["site_preview"] is preview and page["license_granted_by_metadata"] is False, "Ordinary page metadata envelope wrong")
+        require(not {"rfd", "status", "revision"} & page.keys(), "Ordinary page inherited RFD metadata")
+        require(page["canonical_url"] == canonical and page["markdown_url"] == md and page["metadata_url"] == metadata, "Ordinary page alternate URL mismatch")
+        require(page["source_url"] == f"{repository}/blob/main/site/content/about-fixture.md", "Ordinary page source URL wrong")
+        require(page["markdown_sha256"] == hashlib.sha256(raw).hexdigest(), "Ordinary page Markdown digest mismatch")
+        require('kind: "page"' in transport and not re.search(r"(?m)^(rfd|status|revision):", transport), "Ordinary Markdown transport mislabeled")
+        require(f"site_preview: {str(preview).lower()}" in transport and canonical in transport and body.strip() == source_body.strip(), "Ordinary Markdown body or transport differs")
+        require(all(p["canonical_url"] != canonical for p in records) and canonical not in llms and canonical not in full, "Ordinary page included in RFD-only discovery")
+        head = Head(asset(canonical))
+        require(any(l.get("rel") == "alternate" and l.get("type") == "text/markdown" and l.get("href") == md for l in head.links), "Ordinary page Markdown discovery missing")
+        require(any(l.get("rel") == "alternate" and l.get("type") == "application/json" and l.get("href") == metadata for l in head.links), "Ordinary page JSON discovery missing")
+        require([l["href"] for l in head.links if l.get("rel") == "canonical"] == ([] if preview else [canonical]), "Ordinary page canonical link wrong")
+        if preview:
+            require(not head.structured, "Ordinary preview page advertises structured data")
+        else:
+            require(len(head.structured) == 1 and head.structured[0]["@type"] == "WebPage" and head.structured[0]["url"] == canonical, "Ordinary page JSON-LD mislabeled")
+            require(not {"version", "creativeWorkStatus", "identifier", "license", "datePublished"} & head.structured[0].keys(), "Ordinary page JSON-LD includes proposal or release claims")
+        require(all(t == "application/ld+json" for t in head.script_types), "Ordinary page introduced executable script")
+
     home = Head(asset(origin))
     require(any(l.get("rel") == "alternate" and l.get("href") == url("llms.txt") for l in home.links), "Homepage llms.txt discovery missing")
     require(any(l.get("rel") == "alternate" and l.get("type") == "application/json" and l.get("href") == url("index.json") for l in home.links), "Homepage catalog discovery missing")
@@ -163,6 +195,8 @@ def check_agent(root, repo, config, require_fixture=False):
     else:
         require("Allow: /" in robots and "Disallow: /" not in robots and f"Sitemap: {url('sitemap.xml')}" in robots, "Publication crawl policy wrong")
         require({origin, *(record["canonical_url"] for record in records)} <= locs, "Public sitemap missing canonical pages")
+        if require_fixture:
+            require(url("about-fixture/") in locs, "Public sitemap missing ordinary page")
         for address in locs:
             require(asset(address).suffix == ".html", f"Sitemap includes non-HTML output: {address}")
-    print(f"Agent discovery passed for {len(records)} RFD(s), including full Markdown equivalence, JSON checksums, and {'preview' if preview else 'publication'} crawl policy.")
+    print(f"Agent discovery passed for {len(records)} RFD(s){' and an ordinary page' if require_fixture else ''}, including full Markdown equivalence, JSON checksums, and {'preview' if preview else 'publication'} crawl policy.")

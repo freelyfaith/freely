@@ -1,7 +1,15 @@
 {{- $canonical := (.OutputFormats.Get "html").Permalink -}}
 {{- $source := partial "agent/source-url.html" . -}}
-{{- $body := strings.TrimSpace (replace .RawContent "](diagrams/" (printf "](%s" ("rfd/diagrams/" | absURL))) -}}
-{{- $metadata := printf "title: %s\nrfd: %s\nstatus: %s\nrevision: %s\nsite_preview: %t\ncanonical_url: %s\nsource_url: %s\n" (.Title | jsonify) (.Params.rfd | default "" | jsonify) (.Params.status | default "" | jsonify) (.Params.revision | default "" | jsonify) site.Params.preview ($canonical | jsonify) ($source | jsonify) -}}
+{{- $body := strings.TrimSpace .RawContent -}}
+{{- if partial "agent/is-rfd.html" . -}}
+  {{- $body = replace $body "](diagrams/" (printf "](%s" ("rfd/diagrams/" | absURL)) -}}
+{{- end -}}
+{{- $kind := cond (partial "agent/is-rfd.html" .) "request_for_discussion" "page" -}}
+{{- $metadata := printf "title: %s\nkind: %s\n" (.Title | jsonify) ($kind | jsonify) -}}
+{{- if partial "agent/is-rfd.html" . -}}
+  {{- $metadata = printf "%srfd: %s\nstatus: %s\nrevision: %s\n" $metadata (.Params.rfd | jsonify) (.Params.status | jsonify) (.Params.revision | jsonify) -}}
+{{- end -}}
+{{- $metadata = printf "%ssite_preview: %t\ncanonical_url: %s\nsource_url: %s\n" $metadata site.Params.preview ($canonical | jsonify) ($source | jsonify) -}}
 {{- if not .Date.IsZero -}}
   {{- $metadata = printf "%sdocument_date: %s\n" $metadata (.Date.Format "2006-01-02" | jsonify) -}}
 {{- end -}}

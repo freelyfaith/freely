@@ -70,7 +70,7 @@ def audit_private_terms(denylist):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--denylist-file", type=Path, help="Optional untracked private policy, one literal per line, outside repository")
-    parser.add_argument("--require-fixture", action="store_true", help="Require dynamically linked second RFD")
+    parser.add_argument("--require-fixture", action="store_true", help="Require temporary second RFD and ordinary page")
     args = parser.parse_args()
 
     with (SITE / "hugo.toml").open("rb") as f:
@@ -150,6 +150,12 @@ def main():
         require(f"{repository_url}/blob/main/rfd/0002-ci-fixture.md" in fixture.links, "Second RFD must link its own file")
         require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" not in fixture.links, "Second RFD inherited first RFD's source link")
         require("Second RFD fixture" in " ".join(fixture.content), "Second RFD page is incomplete")
+        page_path = ROOT / "about-fixture/index.html"
+        require(page_path in pages, "Ordinary page fixture not built")
+        ordinary = pages[page_path]
+        require(f"{repository_url}/blob/main/site/content/about-fixture.md" in ordinary.links, "Ordinary page source link wrong")
+        require("Ordinary page fixture" in " ".join(ordinary.content), "Ordinary page is incomplete")
+        require("Discuss the proposal" not in " ".join(ordinary.content), "Ordinary page labeled as a proposal")
 
     for path, page in pages.items():
         directives = {v.strip().lower() for v in page.meta.get("robots", "").split(",")}

@@ -1,6 +1,6 @@
 {{- $pages := slice -}}
 {{- range where site.RegularPages "Section" "rfd" -}}
-  {{- if .Params.rfd -}}
+  {{- if partial "agent/is-rfd.html" . -}}
     {{- $pages = $pages | append . -}}
   {{- end -}}
 {{- end -}}

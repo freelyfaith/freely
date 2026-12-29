@@ -1,4 +1,4 @@
-"""Test both preview and publication mode with a second RFD, without changing the working tree."""
+"""Test both preview and publication mode with a second RFD and an ordinary page, without changing the working tree."""
 from pathlib import Path
 import re
 import shutil
@@ -23,6 +23,18 @@ Used only in a temporary build to verify page-relative source links.
 """
 
 
+PAGE_FIXTURE = """---
+title: Ordinary page fixture
+url: "/about-fixture/"
+---
+# Ordinary page fixture
+
+## Fixture heading
+
+This is ordinary content, not a request for discussion.
+"""
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="freely-hugo-modes-") as dest:
         candidate = Path(dest)
@@ -32,6 +44,10 @@ def main():
         if fixture.exists():
             raise RuntimeError("Fixture path already exists")
         fixture.write_text(FIXTURE, encoding="utf-8")
+        page_fixture = candidate / "site/content/about-fixture.md"
+        if page_fixture.exists():
+            raise RuntimeError("Ordinary page fixture path already exists")
+        page_fixture.write_text(PAGE_FIXTURE, encoding="utf-8")
         config = candidate / "site/hugo.toml"
         original = config.read_text()
         for mode in ("true", "false"):
@@ -44,7 +60,7 @@ def main():
                 shutil.rmtree(output)
             subprocess.run(["hugo", "--source", str(candidate / "site"), "--gc", "--minify"], check=True)
             subprocess.run([sys.executable, str(candidate / "site/scripts/check_build.py"), "--require-fixture"], check=True)
-        print("Both preview and publication modes passed for all pages, including a second RFD.")
+        print("Both preview and publication modes passed for all pages, including a second RFD and an ordinary page.")
 
 
 if __name__ == "__main__":
