@@ -5,7 +5,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 diagrams="$root/rfd/diagrams"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-flags=()
+# Positional parameters expand safely even when empty on macOS Bash 3.2.
+set --
 # Reuse an installed browser when available; otherwise Puppeteer installs its own.
 if [[ -n "${MERMAID_CHROME_PATH:-}" ]]; then
   export PUPPETEER_SKIP_DOWNLOAD=true
@@ -14,13 +15,13 @@ import json, sys
 with open(sys.argv[2], "w") as output:
     json.dump({"executablePath": sys.argv[1], "args": ["--no-sandbox", "--disable-dev-shm-usage"]}, output)
 PY
-  flags+=(-p "$tmp/puppeteer.json")
+  set -- -p "$tmp/puppeteer.json"
 fi
 for source in "$diagrams"/*.mmd; do
   name="$(basename "$source" .mmd)"
   npx --yes --package @mermaid-js/mermaid-cli@11.12.0 -- mmdc \
     -i "$source" -o "$tmp/$name.svg" -c "$diagrams/mermaid-config.json" \
-    -b '#fffdf7' "${flags[@]}"
+    -b '#fffdf7' "$@"
   python3 - "$source" "$diagrams/mermaid-config.json" "$tmp/$name.svg" "$diagrams/$name.svg" <<'PY'
 import hashlib, pathlib, sys
 source, config, rendered, target = map(pathlib.Path, sys.argv[1:])
