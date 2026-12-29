@@ -5,6 +5,12 @@
     <h2>Contents</h2>
     {{ .TableOfContents }}
   </aside>
+  <details class="document-nav-mobile">
+    <summary>Contents</summary>
+    <div class="mobile-toc">
+      {{ replace .TableOfContents "id=\"TableOfContents\"" "id=\"MobileTableOfContents\"" | safeHTML }}
+    </div>
+  </details>
   <article class="prose">
     {{ .Content }}
     <p class="document-links">{{ with .File }}{{ $source := .Path }}{{ if not (hasPrefix $source "rfd/") }}{{ $source = printf "site/content/%s" $source }}{{ end }}<a href="{{ site.Params.repository }}/blob/main/{{ $source }}">View Markdown on GitHub ↗</a> · {{ end }}<a href="{{ site.Params.repository }}/issues">Discuss the proposal ↗</a></p>

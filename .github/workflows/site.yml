@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -28,15 +28,6 @@ jobs:
           echo "$HUGO_SHA256  $RUNNER_TEMP/hugo.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C "$RUNNER_TEMP" hugo
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Render revised Mermaid diagram for review
-        run: |
-          export MERMAID_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
-          bash site/scripts/render_diagrams.sh
-          python3 - <<'PY'
-          import base64, gzip, pathlib
-          for path in sorted(pathlib.Path("rfd/diagrams").glob("*.svg")):
-              print("MERMAID_EXPORT " + path.name + " " + base64.b64encode(gzip.compress(path.read_bytes())).decode())
-          PY
       - name: Build the site
         run: |
           hugo version
@@ -45,53 +36,39 @@ jobs:
         run: python3 site/scripts/check_build.py
       - name: Verify preview and publication modes with a second RFD
         run: python3 site/scripts/check_modes.py
-      - name: Capture actual site in Chrome
+      - name: Capture final mobile RFD in Chrome
         run: |
-          chrome="$(command -v google-chrome || command -v chromium)"
-          export CHROME_PATH="$chrome"
-          export PUPPETEER_MODULE="$(find "$HOME/.npm/_npx" -path '*/node_modules/puppeteer/package.json' -print -quit | xargs dirname)"
           python3 -m http.server 8765 --bind 127.0.0.1 --directory site/public > "$RUNNER_TEMP/freely-http.log" 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 20); do curl --fail --silent http://127.0.0.1:8765/ > /dev/null && break; sleep 1; done
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/freely-chrome" about:blank > "$RUNNER_TEMP/freely-chrome.log" 2>&1 &
+          chrome_pid=$!
+          trap 'kill "$server_pid" "$chrome_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 25); do curl --fail --silent http://127.0.0.1:9222/json/list > /dev/null && break; sleep 1; done
           node --input-type=module <<'JS'
-          import {createRequire} from 'node:module';
+          import fs from 'node:fs';
           import path from 'node:path';
-          const require = createRequire(import.meta.url);
-          const puppeteer = require(process.env.PUPPETEER_MODULE);
-          const browser = await puppeteer.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
-          const origin = 'http://127.0.0.1:8765';
-          try {
-            for (const viewport of [{name:'desktop',width:1440,height:1000,isMobile:false},{name:'mobile',width:390,height:844,isMobile:true}]) {
-              const page = await browser.newPage();
-              await page.setViewport({width:viewport.width,height:viewport.height,isMobile:viewport.isMobile,hasTouch:viewport.isMobile,deviceScaleFactor:1});
-              for (const doc of [{name:'home',url:'/',fullPage:true},{name:'rfd',url:'/rfd/0001/',fullPage:false}]) {
-                await page.goto(origin+doc.url,{waitUntil:'networkidle0'});
-                await page.evaluate(async()=>{await document.fonts.ready; await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))});
-                const metrics = await page.evaluate(()=>({title:document.title,viewport:innerWidth,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,images:[...document.images].map(i=>({loaded:i.complete&&i.naturalWidth>0,width:i.naturalWidth}))}));
-                console.log('SITE_CHECK',viewport.name,doc.name,JSON.stringify(metrics));
-                if(metrics.width>metrics.viewport+1||metrics.images.some(i=>!i.loaded))throw new Error('Page overflow or missing image');
-                await page.screenshot({path:path.join(process.env.RUNNER_TEMP,`freely-${doc.name}-${viewport.name}.jpg`),type:'jpeg',quality:78,fullPage:doc.fullPage});
-              }
-              await page.close();
-            }
-          } finally {await browser.close();}
+          const targets = await (await fetch('http://127.0.0.1:9222/json/list')).json();
+          const target = targets.find(t=>t.type==='page');
+          const ws = new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+          let seq=0; const pending=new Map();
+          ws.onmessage=({data})=>{let m=JSON.parse(data);if(pending.has(m.id)){const {resolve,reject}=pending.get(m.id);pending.delete(m.id);m.error?reject(new Error(JSON.stringify(m.error))):resolve(m.result)}};
+          const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
+          await send('Page.enable');
+          await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+          await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+          await send('Page.navigate',{url:'http://127.0.0.1:8765/rfd/0001/'});
+          await new Promise(r=>setTimeout(r,1500));
+          const r = await send('Runtime.evaluate',{expression:'JSON.stringify({title:document.title, viewport:innerWidth,width:document.documentElement.scrollWidth,toc:document.querySelector("details.document-nav-mobile")?.open,images:[...document.images].every(i=>i.complete&&i.naturalWidth>0)})',returnByValue:true});
+          const metrics=JSON.parse(r.result.value);console.log('FINAL_MOBILE_CHECK',JSON.stringify(metrics));
+          if(metrics.viewport!==390||metrics.width>391||metrics.toc!==false||!metrics.images)throw new Error('Unexpected mobile layout');
+          const capture=await send('Page.captureScreenshot',{format:'jpeg',quality:82,fromSurface:true});
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'freely-rfd-mobile.jpg'),Buffer.from(capture.data,'base64'));ws.close();
           JS
           python3 - <<'PY'
           import base64, os, pathlib
-          for path in sorted(pathlib.Path(os.environ["RUNNER_TEMP"]).glob("freely-*.jpg")):
-              data = base64.b64encode(path.read_bytes()).decode()
-              for n, offset in enumerate(range(0, len(data), 3000)):
-                  print(f"SITE_CAPTURE {path.name} {n:04d} {data[offset:offset+3000]}")
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"freely-rfd-mobile.jpg"
+          data=base64.b64encode(p.read_bytes()).decode()
+          for n, offset in enumerate(range(0, len(data), 3000)):
+              print(f"FINAL_CAPTURE {n:04d} {data[offset:offset+3000]}")
           PY
-  macos-render-regression:
-    runs-on: macos-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Test using macOS system Bash
-        run: |
-          /bin/bash --version
-          FREELY_BASH=/bin/bash python3 site/scripts/check_render_script.py

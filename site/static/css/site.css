@@ -49,6 +49,7 @@ h1,h2,h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; lin
 .document-nav ul { list-style: none; padding-left: .75rem; }
 .document-nav nav > ul { padding-left: 0; }
 .document-nav li { margin-block: .35rem; }
+.document-nav-mobile { display: none; }
 .prose { min-width: 0; overflow-wrap: anywhere; }
 .prose h1 { font-size: clamp(2rem,4vw,3.25rem); margin: .3rem 0 1.5rem; }
 .prose h2 { font-size: 1.9rem; margin-top: 2.8rem; }
@@ -67,7 +68,16 @@ h1,h2,h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; lin
   .hero, .invitation, .document { grid-template-columns: 1fr; }
   .verse { padding-block: .5rem; }
   .principles-grid { grid-template-columns: 1fr; }
-  .document-nav { position: static; max-height: 15rem; padding: 1rem; background: var(--panel); border-radius: 3px; overflow: auto; }
+  .document-nav { display: none; }
+  .document-nav-mobile { display: block; padding: .75rem 1rem; background: var(--panel); border-radius: 3px; font-size: .88rem; }
+  .document-nav-mobile summary { cursor: pointer; font-weight: 700; }
+  .mobile-toc { max-height: 55vh; overflow-y: auto; margin-top: .5rem; }
+  .mobile-toc nav { display: block; font: inherit; }
+  .mobile-toc ul { list-style: none; padding-left: .9rem; }
+  .mobile-toc nav > ul { padding-left: 0; margin-bottom: 0; }
+  .mobile-toc li { margin-block: .35rem; }
+  .prose th, .prose td { overflow-wrap: break-word; }
+  .prose th:first-child, .prose td:first-child { min-width: 6rem; overflow-wrap: normal; }
 }
 @media (max-width: 400px) { .site-header { gap: .5rem; } .wordmark { font-size: 1.7rem; } .button { font-size: .83rem; } .site-footer > a:last-child { margin-left: 0; } }
 
