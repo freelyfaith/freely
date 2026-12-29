@@ -1,0 +1,49 @@
+digraph Architecture {
+    graph [rankdir=TB, bgcolor="#fffdf7", pad=0.12, nodesep=0.36, ranksep=0.55,
+           splines=spline, fontname="DejaVu Sans", labeljust=l, labelloc=t,
+           label="Freely translation architecture", fontsize=18];
+    node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11,
+          color="#50665a", fillcolor="#faf8f1", fontcolor="#24352c", penwidth=1.2, margin="0.14,0.10"];
+    edge [fontname="DejaVu Sans", fontsize=9, color="#50665a", fontcolor="#24352c", arrowsize=0.75];
+
+    S [label="Named source texts\nand linguistic resources", fillcolor="#e6eee8"];
+    I [label="Ingest, validate,\npin and align"];
+    F [label="Shared evidence foundation", fillcolor="#e6eee8"];
+    K [label="Scripture knowledge layer\nTyped relationships and derived indexes", fillcolor="#e6eee8"];
+    R [label="Context and retrieval service"];
+    P [label="Editorial profiles and\ngoverning decisions", fillcolor="#f2e9d6", color="#9b7437"];
+    G [label="Passage drafting"];
+    C [label="Independent critique\nand mechanical checks"];
+    Q [label="Unresolved\nor defective?", shape=diamond, style=filled, margin="0.08,0.06"];
+    H [label="Qualified human review", fillcolor="#f2e9d6", color="#9b7437"];
+    A [label="Approved passage revisions", fillcolor="#e6eee8"];
+    B [label="Deterministic edition compiler"];
+    X [label="Release manifest and\ndistributable text", fillcolor="#e6eee8"];
+    W [label="Static reader, comparison,\nsearch and study", fillcolor="#e6eee8"];
+
+    S -> I;
+    I -> F;
+    F -> K;
+    F -> R;
+    K -> R;
+    F -> G [constraint=false];
+    R -> G;
+    P -> G;
+    G -> C;
+    R -> C [xlabel="Independent evidence retrieval", constraint=false];
+    C -> Q;
+    Q -> G [xlabel="Yes", constraint=false];
+    Q -> H [label="Needs judgment or\nreview budget reached"];
+    Q -> H [label="No detected issue"];
+    H -> G [xlabel="Revise or reject", constraint=false];
+    H -> A [label="Approve exact revision"];
+    A -> B;
+    P -> B [constraint=false];
+    F -> B [constraint=false];
+    B -> X;
+    X -> W;
+    A -> K [constraint=false, style=dashed, color="#6a7f71"];
+    K -> B [xlabel="Release-eligible\nevidence projection", constraint=false];
+
+    { rank=same; P; G; }
+}

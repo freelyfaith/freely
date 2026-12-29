@@ -8,7 +8,7 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 
 ## Start here
 
-- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.3, Request for Discussion)
+- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.4, Request for Discussion)
 - [Contribution and review guidelines](CONTRIBUTING.md)
 - [Proposed licensing and rights inventory](LICENSING.md)
 - [Publication readiness checklist](PUBLICATION.md)
@@ -26,7 +26,7 @@ hugo server --source site
 hugo --source site --gc --minify
 ```
 
-Build output is in `site/public/`. CI builds and checks the site; it does not deploy. The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
+Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes and additional RFD content. CI builds and checks the site; it does not deploy. The architecture diagram is a committed SVG in `rfd/diagrams/`, generated from its adjacent Graphviz source (no browser JavaScript required). The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
 
 ## Licensing status
 

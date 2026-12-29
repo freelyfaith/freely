@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.3"
+revision: "0.4"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.3 |
+| Revision | 0.4 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -201,32 +201,7 @@ A custom experimental compilation may be available for research, visibly designa
 
 The architecture separates source ingestion, evidence and candidate generation, verification, human governance, compilation, and reader delivery. Start as a modest offline-first system, not a sprawling distributed service.
 
-```mermaid
-flowchart TD
-    S[Named source texts and linguistic resources] --> I[Ingest, validate, pin and align]
-    I --> F[Shared evidence foundation]
-    F --> K[Scripture knowledge layer: typed relationships and derived indexes]
-    F --> R[Context and retrieval service]
-    K --> R
-    F --> G[Passage drafting]
-    R --> G
-    P[Editorial profiles and governing decisions] --> G
-    G --> C[Independent critique and mechanical checks]
-    R -->|Independent evidence retrieval| C
-    C --> Q{Unresolved or defective?}
-    Q -->|Yes| G
-    Q -->|Needs judgment or review budget reached| H[Qualified human review]
-    Q -->|No detected issue| H
-    H -->|Revise or reject| G
-    H -->|Approve exact revision| A[Approved passage revisions]
-    A --> B[Deterministic edition compiler]
-    P --> B
-    F --> B
-    B --> X[Release manifest and distributable text]
-    X --> W[Static reader, comparison, search and study]
-    A --> K
-    K -->|Release-eligible evidence projection| B
-```
+![Freely translation architecture: named source texts feed a shared evidence foundation and Scripture knowledge layer; governing decisions and retrieved evidence inform passage drafting and independent critique; qualified human review approves revisions for deterministic compilation and publication.](diagrams/rfd-0001-architecture.svg)
 
 The Scripture knowledge layer is a logical view over the foundation, relationship records and derived search indexes described below, not another authoritative text corpus or a requirement for a separate service. Its reader-facing projection includes only evidence and relationships eligible for that release. The feedback from approved passages to the indexes is a versioned rebuild, not a hidden self-training loop. A draft index and a published index must not be conflated. Compilation from frozen inputs does not invoke a generative model.
 
@@ -339,7 +314,7 @@ Workers operate against pinned read-only sources and write only proposed records
 
 ### 6.1 Build on existing work, without overstating it
 
-The Thread Bible explored verse and chapter relationships through multilingual sentence embeddings and graph-based navigation. The subsequent Near Bible methodology formalized a source-first, offline pipeline: pin exact source text, retrieve candidate relationships through lexical and semantic signals, review evidence, then publish deterministic static artifacts.
+The publicly accessible [Thread Bible project](https://thethreadbible.com/) illustrates verse and chapter exploration through semantic relationships. Freely proposes a source-first, offline pipeline on its own merits: pin exact source text, retrieve candidate relationships through lexical and semantic signals, review evidence, then publish deterministic static artifacts.
 
 This proposal carries those ideas into translation. Existing OpenAI embedding assets, pgvector indexes, multilingual LaBSE experiments, canonical-path hypotheses and manuscript comparisons are potentially valuable starting material. They are not a verified inventory of currently usable data, and their previous quantitative research results should not be presented as validated findings without recovering and reproducing the applicable experiments.
 
@@ -548,7 +523,7 @@ Add a bounded challenge set across literary genres and textual traditions:
 | John 3:3–8 | Wordplay and ambiguity; avoid compulsory same-word translations across senses |
 | Romans 5:12–21 | Long argument, referents, logical connectors and clause scope |
 | Luke 24:25–32, 44–47 | Passage context, intertextual discovery and reader-facing explanation |
-| Psalm 102 / Hebrews 1:8–12 | LXX/NT correspondence, quotation context and source numbering |
+| Psalm 102:25–27 / Hebrews 1:10–12 | LXX/NT correspondence, quotation context and source numbering |
 | Mark 16:9–20 | Variant policy and representation of material with differing textual status |
 
 Qualified reviewers may revise this list. Freeze a development/test split before tuning prompts or ranking weights. Include examples not chosen for their famous translation issues. Reserve entire related passage families or books as appropriate so closely parallel passages do not leak into the held-out set.
@@ -633,7 +608,7 @@ A reader opens a named edition and finds the text, not a chat response. The defa
 
 The reader and translation pipeline should resolve relationships and edition-specific evidence from the same versioned knowledge layer. Presentation differs from retrieval for a translation worker: the reader sees released text and appropriately qualified relationships, not unreviewed neighbor lists passed off as commentary. An edition switch changes the selected released text and applicable editorial explanation; it does not rewrite a passage or change the underlying source evidence to match the reader.
 
-The Thread Bible and Near Bible are precedents for the exploration layer, not prerequisites for owning or reading an edition. Public datasets and file formats should make integration into those projects or other open Bible tools possible without a service agreement. Near Bible's existing BSB reader should remain separate from experimental rendering data; it could consume approved connections, verified evidence or new released editions incrementally without replacing its original corpus.
+The Thread Bible is a precedent for the exploration layer, not a prerequisite for owning or reading an edition. Public datasets and file formats should make integration into existing open Bible tools possible without a service agreement. A reader built on an existing Bible edition should remain separate from experimental rendering data; it could consume approved connections, verified evidence or new released editions incrementally without replacing its original corpus.
 
 Reader autonomy matters. Selecting an edition or explanatory profile is deliberate; do not infer a person's theological affiliation from their reading history or use a belief profile to nudge a preferred interpretation. Scripture remains visibly distinct from editorial and computational material.
 
@@ -718,14 +693,15 @@ The following resources inform the proposed architecture. Links are reference po
 - U.S. Copyright Office, [Copyright and Artificial Intelligence, Part 2: Copyrightability announcement](https://www.copyright.gov/newsnet/2025/1060.html).
 - Feng et al., [Language-agnostic BERT Sentence Embedding](https://aclanthology.org/2022.acl-long.62/), ACL 2022.
 - OpenAI, [Vector embeddings documentation](https://developers.openai.com/api/docs/guides/embeddings).
-- [The Thread Bible](https://thethreadbible.com/) and its [source repository](https://github.com/withvectors/thethreadbible): prior semantic exploration. The Near Bible proposed computational methodology, research register and editorial charter (December 2026) inform the source identity, retrieval, evaluation and publication contracts above. Their historical experiments and underlying artifacts would require rights and reproducibility review before public numerical claims.
+- [The Thread Bible](https://thethreadbible.com/) and its [source repository](https://github.com/withvectors/thethreadbible): prior semantic exploration.
 
-- Prior internal exploratory studies of canonical chains, bridge verses, model reproducibility, conflicting thematic clusters and manuscript comparison informed the retrieval and evaluation design. Underlying private research is intentionally not linked in this public-facing draft. Any future empirical claims will require independently inspectable evidence, permission to share the research and appropriate reproducibility checks.
+The proposed methods and qualification plan stand on their own. No unpublished study is cited as evidence for empirical performance or needed to inspect or adopt this proposal. Any future quantitative claims will require accessible evidence, permissions and appropriate reproducibility checks.
 
 ---
 
 ### Revision history
 
+- **0.4 — December 28, 2026:** Correct the Psalm 102 quotation reference, render the architecture as an accessible static diagram, and remove reliance on unpublished supporting documents.
 - **0.3 — December 28, 2026:** Establish the Freely identity and public-facing reference boundaries; preserve the proposed architecture, governance, verification and qualification sequence.
 - **0.2 — December 28, 2026:** Formalize the shared Scripture knowledge layer, evidence context contract and bounded retrieval ablation.
 - **0.1 — December 28, 2026:** Initial architecture and qualification proposal.
