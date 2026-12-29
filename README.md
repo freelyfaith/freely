@@ -9,6 +9,7 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 ## Start here
 
 - [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9.1, Request for Discussion)
+- [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.2, Request for Discussion)
 - [Contribution and review guidelines](CONTRIBUTING.md)
 - [Proposed licensing and rights inventory](LICENSING.md)
 - [Publication readiness checklist](PUBLICATION.md)
@@ -17,7 +18,7 @@ The founding proposal is open for substantive critique once the repository is pu
 
 ## Local site
 
-The site at `./site` is a minimal [Hugo](https://gohugo.io/) project. The RFD in `./rfd` is its single source of truth, mounted as Hugo content. No theme, JavaScript dependencies, accounts or backend are required.
+The site at `./site` is a minimal [Hugo](https://gohugo.io/) project. The RFDs in `./rfd` are the proposal source of truth, mounted as Hugo content. No theme, JavaScript dependencies, accounts or backend are required.
 
 Use Hugo **0.173.2** (the version pinned for CI):
 
@@ -26,7 +27,7 @@ hugo server --source site
 hugo --source site --gc --minify
 ```
 
-Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes with a second RFD and an ordinary page. CI builds and checks the site; it does not deploy. The three architecture views use Mermaid source files (`.mmd`) in `rfd/diagrams/` with committed SVG exports (no browser JavaScript required). The RFD also enumerates the review branches and feedback paths that are not drawn in the forward-flow diagrams. When a diagram or its configuration changes, run `bash site/scripts/render_diagrams.sh` with Node.js/npm and a compatible browser available, then commit the source and updated SVG together. The script pins Mermaid CLI and records the source/configuration digest in each export. Run `python3 site/scripts/check_render_script.py` to test the authoring flow without Node.js or a browser (set `FREELY_BASH=/bin/bash` to test macOS system Bash). Normal Hugo builds require neither Node.js nor Mermaid. The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
+Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes with an additional temporary RFD and an ordinary page. CI builds and checks the site; it does not deploy. The three architecture views use Mermaid source files (`.mmd`) in `rfd/diagrams/` with committed SVG exports (no browser JavaScript required). The RFD also enumerates the review branches and feedback paths that are not drawn in the forward-flow diagrams. When a diagram or its configuration changes, run `bash site/scripts/render_diagrams.sh` with Node.js/npm and a compatible browser available, then commit the source and updated SVG together. The script pins Mermaid CLI and records the source/configuration digest in each export. Run `python3 site/scripts/check_render_script.py` to test the authoring flow without Node.js or a browser (set `FREELY_BASH=/bin/bash` to test macOS system Bash). Normal Hugo builds require neither Node.js nor Mermaid. The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
 
 ## Agent-readable representations
 

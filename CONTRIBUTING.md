@@ -6,7 +6,7 @@ Freely welcomes constructive disagreement with its founding proposal. We need bi
 
 ## Discuss the RFD
 
-Open an issue about a particular question or section of [RFD 0001](rfd/0001-open-architecture-for-scripture-translation.md). Identify the concern, evidence, possible alternative, and what would make the proposal adequate. Prior art and critiques of the project's necessity are especially welcome.
+Open an issue about a particular question or section of [RFD 0001](rfd/0001-open-architecture-for-scripture-translation.md) or [RFD 0002](rfd/0002-translation-decisions-authority-and-lifecycle.md). Identify the concern, evidence, possible alternative, and what would make the proposal adequate. Prior art and critiques of the project's necessity are especially welcome.
 
 ## Propose changes
 
