@@ -127,6 +127,7 @@ def main():
     require("/rfd/0001/" in home.links, "Landing page missing RFD link")
     require("Matthew 10:8" in home_content and "BSB" in home_content, "Scripture attribution missing")
     require("An Open Architecture for Scripture Translation" in rfd_content, "RFD missing")
+    require({"TableOfContents", "MobileTableOfContents"} <= rfd.ids, "Desktop or mobile contents navigation missing")
     require("Evidence context contract" in rfd_content, "RFD body incomplete")
     require("Tradition-specific editions" in rfd_content, "RFD body incomplete")
     require("Hebrews 1:10–12" in rfd_content, "Corrected quotation reference missing")
