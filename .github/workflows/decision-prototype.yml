@@ -1,0 +1,22 @@
+name: Synthetic decision lifecycle rehearsal
+on:
+  push:
+    branches: [main]
+    paths: ['prototype/**', 'tests/**', 'rfd/0001-*.md', 'rfd/0002-*.md', '.github/workflows/decision-prototype.yml']
+  pull_request:
+    paths: ['prototype/**', 'tests/**', 'rfd/0001-*.md', 'rfd/0002-*.md', '.github/workflows/decision-prototype.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run deterministic fixture acceptance tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Print synthetic divine-name impact report
+        run: python3 -m prototype.demo
