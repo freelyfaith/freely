@@ -1,5 +1,5 @@
 {{ define "main" }}
-<div class="document wrap">
+<div class="document wrap{{ if .Params.brief }} founding-brief{{ end }}">
   <aside class="document-nav" aria-label="Page contents">
     <a href="{{ "/" | relURL }}">← Freely</a>
     <h2>Contents</h2>

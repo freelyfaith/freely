@@ -143,6 +143,14 @@ def main():
         require(transition in rfd_content, f"Review/feedback relationship missing: {transition}")
     require(f"{repository_url}/blob/main/rfd/0001-open-architecture-for-scripture-translation.md" in rfd.links, "RFD 0001 source link missing")
 
+    brief_path = ROOT / "brief/index.html"
+    require(brief_path in pages, "Founding brief not built")
+    brief = pages[brief_path]
+    require("/brief/" in home.links, "Homepage must link the brief")
+    require("/rfd/0001/" in brief.links and "/rfd/0002/" in brief.links, "Brief must link both proposals")
+    require("No Freely Bible translation" in " ".join(brief.content), "Brief qualification status missing")
+    require(f"{repository_url}/blob/main/site/content/brief.md" in brief.links, "Brief source link wrong")
+
     if args.require_fixture:
         fixture_path = ROOT / "rfd/9999/index.html"
         require(fixture_path in pages, "Temporary RFD fixture not built")

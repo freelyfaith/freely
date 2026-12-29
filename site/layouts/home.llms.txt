@@ -1,4 +1,7 @@
 {{- partial "agent/context.html" . }}
+{{ with site.GetPage "/brief" -}}
+[Founding brief]({{ (.OutputFormats.Get "markdown").Permalink }}): a short ordinary-page introduction for reviewers and collaborators.
+{{ end }}
 ## Founding proposals
 
 {{ range partial "agent/rfds.html" . -}}

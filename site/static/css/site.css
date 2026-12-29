@@ -84,3 +84,22 @@ h1,h2,h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; lin
 .prose img { max-width: 100%; height: auto; }
 .prose .diagram-link { display: block; margin-block: 1.5rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 3px; background: #fffdf7; padding: .75rem; }
 .prose .diagram-link img { display: block; width: auto; height: auto; max-width: none; margin-inline: auto; }
+
+
+/* Keep the scholar-facing brief readable on screen and suitable for two-page printing. */
+.founding-brief .prose { max-width: 46rem; }
+@media print {
+  body.brief-page { background: #fff; color: #111; font: 11pt/1.35 Georgia, serif; }
+  .brief-page .site-header, .brief-page .site-footer, .brief-page .skip,
+  .founding-brief .document-nav, .founding-brief .document-nav-mobile,
+  .founding-brief .document-links { display: none !important; }
+  .founding-brief { display: block; width: 100%; margin: 0; padding: 0; }
+  .founding-brief .prose { max-width: none; overflow-wrap: normal; }
+  .founding-brief .prose h1 { font-size: 26pt; margin: 0 0 10pt; }
+  .founding-brief .prose h2 { font-size: 18pt; margin: 0 0 9pt; }
+  .founding-brief .prose h3 { font-size: 13pt; margin: 10pt 0 4pt; }
+  .founding-brief .prose p, .founding-brief .prose ul { margin: 0 0 6pt; }
+  .founding-brief .prose h1, .founding-brief .prose h2, .founding-brief .prose h3 { break-after: avoid; }
+  .founding-brief .prose #what-we-propose-to-test { break-before: page; }
+  .founding-brief .prose a { color: inherit; }
+}

@@ -6,9 +6,10 @@
     <p class="intro">An open, verifiable foundation for translating, reading and understanding the Bible.</p>
     <p>Faithful translations deserve evidence that can be examined, decisions that can be understood, and words that can be freely shared.</p>
     <div class="actions">
-      {{ with site.GetPage "/rfd/0001-open-architecture-for-scripture-translation" }}
-      <a class="button" href="{{ .RelPermalink }}">Read the founding proposal <span aria-hidden="true">→</span></a>
+      {{ with site.GetPage "/brief" }}
+      <a class="button" href="{{ .RelPermalink }}">Read the founding brief <span aria-hidden="true">→</span></a>
       {{ end }}
+      {{ with site.GetPage "/rfd/0001-open-architecture-for-scripture-translation" }}<a class="text-link" href="{{ .RelPermalink }}">Full technical proposal →</a>{{ end }}
       <a class="text-link" href="{{ site.Params.repository }}/issues">Join the discussion <span aria-hidden="true">↗</span></a>
     </div>
   </div>

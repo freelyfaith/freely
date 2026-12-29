@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
   <link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
 </head>
-<body>
+<body{{ if .Params.brief }} class="brief-page"{{ end }}>
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header wrap">
     <a href="{{ "/" | relURL }}" class="wordmark">freely<span>.</span></a>
