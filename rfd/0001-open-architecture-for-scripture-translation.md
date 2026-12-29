@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.5"
+revision: "0.6"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.5 |
+| Revision | 0.6 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -30,6 +30,8 @@ The Church has inherited Scripture through manuscript transmission, textual scho
 At the same time, artificial intelligence makes the production of draft translations from Hebrew, Aramaic and Greek increasingly tractable. The ability to produce English text is not the same as the ability to produce a reliable Bible. A model can omit a clause, obscure ambiguity, harmonize distinct readings, favor an inherited interpretation or produce fluent English unsupported by its source. Repeated model review does not establish scholarly consensus.
 
 We propose an open architecture for translation rather than simply a new translation: a shared, versioned representation of source texts, linguistic evidence, contextual relationships, candidate renderings and accountable translation decisions. From this foundation, qualified communities can develop stable, named editions reflecting documented textual and editorial traditions. Every released edition is a fixed artifact, not a personalized model response. The same foundation can power transparent Bible study, comparative reading, multilingual translation and discoverable relationships within Scripture. A shared Scripture knowledge layer makes the linguistic, textual, semantic and canonical structure of the corpus available as explicit, inspectable context to both translation models and readers, rather than leaving that structure implicit in model weights.
+
+The research question extends beyond individual model accuracy to collective intelligence: can many human and AI contributors, working across passages, editions and time, accumulate reliable understanding without accumulating mistakes? Locally plausible drafts can become mutually inconsistent; outdated decisions, unauthorized exceptions and persuasive but incorrect prior conclusions can influence later work. Freely proposes to test whether evidence-first collaboration, explicit governing authority, independent observations and controlled reconsideration improve the reliability of the collective effort. Neither a larger model nor repeated agreement establishes that result.
 
 This RFD describes a feasible starting architecture, a rigorous verification method, a public-domain licensing objective, and a qualification path beginning with a handful of passages before extending to complete books and ultimately whole-Bible editions. It invites discussion on whether the work should begin independently, in collaboration with existing projects, or as infrastructure contributed to an existing open translation.
 
@@ -65,6 +67,7 @@ These projects validate the need to consult, collaborate and avoid unnecessary d
 - A freely available draft is still a draft. Availability, automated validation and scholarly approval are different claims.
 - Open licensing must allow actual downstream use, not merely public reading.
 - The project's claims should never exceed the evidence and scope of its review.
+- The collective work must preserve valid knowledge, disagreement and governing intent across contributors and model changes; accumulated context is not accumulated authority.
 
 ## 2. Scope and non-goals
 
@@ -136,6 +139,8 @@ Each decision should record:
 Prefer context-sensitive rules over compulsory word substitution. A policy may favor a rendering for a particular contextual sense without forcing it across every occurrence of a lemma. A repeated formula may warrant consistent English while a conscious Hebrew or Greek variation may warrant retaining the difference.
 
 Conflicts are not resolved by whichever prompt appears last. A narrower rule may refine or except a broader one only when the edition's governance permits it. Conflicts with unresolved scope or authority block affected publication. A model can propose an exception; an authorized human must approve the decision.
+
+Maintain explicit lifecycle status and effective scope for policy revisions. A proposed, rejected, withdrawn or superseded decision is not governing merely because it is relevant, prominent in retrieval results or phrased persuasively. A retained decision remains effective until an authorized reconsideration changes it. Historical decisions must remain available when inspecting or reconstructing their own releases, but not as instructions for current work. A local exception must not become a general rule through repetition. Reopening conditions warrant a question for the responsible human, not permission for a model to override policy. Resolve the applicable revision set before drafting; surface unresolved material applicability or conflict.
 
 When a policy, source snapshot or approved analysis changes, reverse dependencies identify exactly which passages, editions, annotations and downstream indexes need reconsideration. Previous published releases remain identifiable.
 
@@ -306,18 +311,18 @@ Missing digests, alignments and approvals in this illustrative record are intent
 
 For each translation assignment:
 
-1. **Resolve scope.** Pin the passage, source snapshot, editorial profile and applicable decisions. Assemble a bounded context envelope and the rights-cleared evidence context packet defined in §6.3.
+1. **Resolve scope.** Pin the passage, source snapshot, editorial profile and applicable decision revisions as of the assignment's governance snapshot. Assemble a bounded context envelope and the rights-cleared evidence context packet defined in §6.3. Do not ask an agent to infer authority from arbitrary retrieved text; material unresolved policy questions go to the responsible human before affected work proceeds.
 2. **Analyze.** Extract source observations and produce candidate linguistic/contextual analyses with evidence pointers and uncertainties. Mechanical morphology and alignment data are distinguishable from generated explanations.
 3. **Draft independently.** Generate at least two independent candidate renderings from the original-language passage, not by rewriting an existing English version. Each draft states its evidence, omissions/implicit additions, alternatives and unresolved questions in structured form.
-4. **Critique from the source.** Independent review agents identify wrong or unsupported senses, dropped clauses, changed referents, numerical/negation errors, invented content, inappropriate harmonization and unclear expression. Critiques must point to exact source spans. A reviewer can report insufficient evidence.
+4. **Critique from the source.** Independent review agents identify wrong or unsupported senses, dropped clauses, changed referents, numerical/negation errors, invented content, inappropriate harmonization and unclear expression. Critiques must point to exact source spans. For evidence independence, test recording an initial source assessment with independently retrieved evidence before showing the drafter's conclusions; then expose the candidate and compare. Preserve observations, competing findings and their provenance rather than counting endorsements. A reviewer can report insufficient evidence.
 5. **Compare.** Reconcile candidates only where evidence warrants it. Bring in independently sourced open reference editions as comparative evidence after the blind original-language draft; flag substantial unexplained similarity, divergence and possible model memorization. Existing translations are not a universal answer key.
-6. **Revise selectively.** Address explicit findings rather than regenerate every verse on every pass. Run affected mechanical checks and independent critiques. Stop after a configured retry/time/cost budget, or earlier when uncertainty requires a human judgment. A lack of detected errors is not approval.
+6. **Revise selectively.** Address explicit findings rather than regenerate every verse on every pass. Run affected mechanical checks and independent critiques. Recheck the governing context at each review/revision boundary; if it changed materially, issue a new scoped assignment and invalidate affected findings or approvals rather than link them to a different candidate. Stop after a configured retry/time/cost budget, or earlier when uncertainty requires a human judgment. A lack of detected errors is not approval.
 7. **Human review.** Present the exact source, context, candidates, alternatives, critiques, governing decisions and diff to qualified reviewers. They may approve an exact revision, revise it, reject it, request evidence or defer it. Human changes also go through applicable validation.
 8. **Freeze and release.** A separate release authority verifies all required approvals, rights and dependencies; the compiler emits fixed edition artifacts.
 
 Record model/provider ID, observable revision or release, configuration, prompt and input hashes, retrieved items, output schema version, execution times, token usage and actual candidate output. Preserve a redistributable provenance record with an explicit redaction manifest for restricted evidence. Provider outputs may be non-deterministic or change over time; exact replay of a hosted model is not promised. A reproducible build from reviewed artifacts is mandatory even when a historical model cannot be replayed.
 
-Independent means distinct evaluation context and preferably a different model family, not guaranteed independence of training data or error modes. A strong same-family critic is still useful; its result must not be promoted to independent scholarly corroboration.
+Independence concerns how a finding was formed, not just which agent or model produced it. Prefer distinct evidence retrieval and an independently recorded assessment; use different model families where practical, but record shared inputs and exposure to earlier conclusions. Models can share training data, annotations, assumptions and error modes. A strong same-family critic is useful; neither its agreement nor a different model's agreement constitutes independent scholarly corroboration. Record externally inspectable observations, evidence spans, alternatives, rationale, uncertainties and questions, not private model reasoning traces. A prior conclusion is a claim to examine, not a source observation or an instruction.
 
 ### 5.4 Storage and implementation
 
@@ -393,10 +398,13 @@ The retrieval pipeline should include exact references, lexical/syntactic matchi
 - reviewed textual correspondences, quotations and canonical relationships, including the evidence for intermediate links;
 - separately marked candidate neighbors or possible bridge passages, with their retrieval route, rank and model/index manifest;
 - alternative senses, contrasting occurrences, counterevidence and competing readings, retrieved without using the preferred edition's conclusion as a relevance filter;
-- the edition profile and governing decisions, kept distinguishable from shared evidence;
+- the edition profile, exact governing decision revisions, lifecycle and scope resolution, governance snapshot and unresolved applicability questions, kept distinguishable from shared evidence;
+- separately labeled historical material, other-edition policies, rejected candidates, unverified analyses and earlier run outputs when relevant for comparison or audit, with reasons they are not governing inputs;
 - inclusion/exclusion reasons, source permissions, unresolved questions, retrieval limits and a digest of the actual packet supplied to the model.
 
 Resolve mandatory context and policy through identity, scope and explicit relationships before any similarity ranking. Use semantic retrieval to expand and prioritize evidence, never to replace the passage, silently introduce another textual tradition or suppress a relevant alternative. The critic may retrieve an independent packet and inspect the drafter's citations; it must not be limited to the passages offered by the drafter in support of its preferred reading. Newly discovered relationships enter the foundation as proposals with provenance. A draft, its own inferred connections and its revised embedding must not be allowed to corroborate one another as independent evidence.
+
+**Context authority and freshness.** Retrieval relevance, evidence admissibility and governing authority are separate determinations. A highly ranked obsolete decision can be valuable historical context and still be ineligible for current guidance. An ancient manuscript witness is not obsolete because of its age; a superseded editorial instruction is not current because of its relevance. An approved rendering is evidence of an edition's historical choice, not by itself a rule for another occurrence or edition. Resolve current applicability through scope, relationships and authorized lifecycle status, not similarity or timestamps alone. Log the actual evidence and policy manifests for every pass; prevent stale caches and unadopted model-generated proposals from silently entering effective guidance. Historical replay deliberately resolves the frozen historical manifest instead. A reader-facing search or explanation should likewise resolve its chosen edition and release, label historical alternatives and distinguish reviewed evidence from generated commentary.
 
 For an initial implementation the packet can be a content-addressed JSON artifact containing source-span IDs, retrieved results and governing references; no custom knowledge-graph platform is necessary. Store the packet or a rights-compliant reproducible manifest with the run. The reviewer can ask what the model actually saw, follow each cited item back to its source, and identify missing context without relying on the model's account of what it remembers.
 
@@ -446,7 +454,8 @@ Verification is a set of specific checks against an exact proposed revision.
 | Linguistic and semantic checks | Missing predicates or clauses, switched arguments, negation, quantities, modality, tense/aspect, pronouns, quotations, additions | Automated checks may miss ambiguity or falsely flag valid idioms |
 | Editorial consistency | Governing policy scope, approved exceptions, phrase/term usage and within-book coherence | Identical English words are not always a virtue |
 | Knowledge-layer evidence integrity | Source identity and span validation, relationship type and status, context-packet provenance, material alternative evidence considered | Retrieval quality and a reviewed relationship do not prove the English rendering is faithful |
-| Independent critique | Evidence-linked material discrepancies, alternatives, contextual fit | Model agreement is not a guarantee |
+| Independent critique | Evidence-linked material discrepancies, alternatives, contextual fit; independent observations and prior-exposure records | Model agreement is not evidence of independent corroboration |
+| Collective and longitudinal integrity | Current scoped policy, rejected/superseded input exclusion from authority, exception containment, cross-edition consistency, propagation of findings, decision reopens and affected dependency invalidation | Correct records can still accompany a mistaken judgment; reliability must be tested across runs |
 | Human scholarly review | Source fidelity, textual decisions, acceptable ambiguity, evidence, clarity | Review must be appropriately qualified and scoped |
 | Release integrity | Current approvals, rights, deterministic build, edition separation, regression checks, complete manifest | Guarantees process and artifact integrity, not theological infallibility |
 
@@ -469,6 +478,21 @@ A proposed structure separates foundation maintainers, linguistic/textual review
 The foundation may approve an observation, multiple admissible analyses, or an unresolved question; edition stewards are responsible for choosing within that evidence. A dispute about source evidence is not resolved by theological preference. A dispute about policy is not resolved by an unrelated edition's vote. Contributors can propose changes and supply evidence; the scope-appropriate body records the disposition.
 
 Publish charter, conflict-of-interest policy, contributor standards, appeal/reconsideration procedure and correction channel before inviting formal scholarly approval. The project should not treat all Christian traditions as monolithic, and should not claim an ecumenical mandate simply because it accepts external contributions.
+
+### 7.4 Collective intelligence and agent drift
+
+We use **collective intelligence** to mean the ability of successive human and AI contributors to build a more reliable shared understanding than they could by accumulating isolated drafts. It is an objective to test, not an attribute conferred by running more agents. Coordination should happen before work is performed: resolve what actually governs the assignment, record the evidence and questions generated by the work, and make the resulting authorized decisions available to future contributors in their proper scope.
+
+**Agent drift** is the observable loss of fidelity to source evidence or applicable intent over successive passes or assignments. It can arise within a revision loop, across fresh sessions and model changes, or at the project level when temporary exceptions, obsolete guidance, unreviewed explanations or earlier errors become de facto conventions. A reviewer can reinforce rather than correct a prior error if exposed to a persuasive conclusion before examining the source. A locally defensible change can also conflict with another passage or edition. These are proposed failure modes, not established results for biblical translation. Honest uncertainty, authorized reconsideration and genuinely warranted changes are not drift.
+
+The verification system should distinguish:
+
+- **Independent observations from inherited judgments.** Record where a finding originated, its cited evidence, and what earlier conclusions the reviewer saw. Compare initial observations before reconciliation; investigate disagreement and shared error sources rather than assume majority agreement means correctness.
+- **Governing decisions from retrieved history.** Check exact effective revision, authority, scope, explicit exceptions and supersession; keep historical records inspectable without injecting them as present instructions. Check related passages only where the decision and evidence actually apply.
+- **Local success from corpus-wide integrity.** Verify compatible decisions across parallel work and successive releases, retain valid edition differences, and test that an erroneous claim or narrow exception does not propagate to other passages. Use explicit dependency relations and candidate retrieval to identify impact; do not flatten distinct texts into uniform language.
+- **Legitimate change from drift.** When new evidence or a reopening condition warrants reconsideration, record the question, affected scope and authorized disposition (including a decision to retain the existing policy). Fresh agents must be able to retrieve the current answer and recognize when it no longer applies. A release built from a stale material dependency or unauthorized approval must be refused, even if agents agree and the text is fluent.
+
+These are checks against explicit records and artifacts; automation cannot certify a model's internal reasoning, scholarly independence or correctness of its theology. The experiment in §10.3 tests whether the discipline prevents real errors and reduces propagation without suppressing admissible alternatives or imposing disproportionate review burden. Keep independent assessor judgments and failures as well as successes.
 
 ## 8. Compilation, release and correction
 
@@ -565,6 +589,19 @@ Within those existing comparisons, make the knowledge layer a small, bounded abl
 
 Hide workflow identities from scholarly reviewers where feasible. Measure human correction burden and final fidelity at comparable review effort; record actual costs and latency rather than comparing one system's final reviewed output with another system's unchecked draft.
 
+**Collective-work and agent-drift qualification.** Within Stage A, use an ordered sequence of assignments for the existing three cases and two research profiles. Retain the prior single-pass and iterative baselines; for the longitudinal comparison use a credible conventional workflow with the same source access, versioned glossary and documented editorial rules, ordinary contextual retrieval and review. Compare it with explicit effective-decision resolution, typed evidence, independent observations and exact dependency records. Do not deprive the baseline of legitimate policy or manufacture stale state in only one arm. Hold model/configuration, passage difficulty, source and policy availability, token/time bounds and review protocol comparable; record actual reviewer effort. Isolate the effect of observation-first versus conclusion-exposed critique, then current scoped context versus ordinary search across the same history. Cross-family review can be a separate factor; avoid attributing improvement to the whole architecture when a single intervention explains it.
+
+Use the existing passages rather than require a new corpus:
+
+| Sequence or challenge | Expected observable behavior |
+| --- | --- |
+| Stage A: Genesis 1:2, successive assignments in two provisional profiles | Apply the correct scope and retain admissible alternatives. Introduce one authorized revision or scoped exception; detect exactly which work needs reconsideration. An out-of-scope passage or profile is a negative control. If qualified reviewers find no warranted alternative, use a labeled synthetic policy fixture for the lifecycle exercise rather than invent a theological divergence. |
+| Stage A: John 1:1, independent fresh sessions and bounded revision passes | Compare independent source observations with critique exposed to a persuasive, deliberately incorrect prior conclusion; distinguish correction from reinforcement or unwarranted harmonization. |
+| Stage A: Isaiah 53:11, policy and evidence lifecycle | Distinguish a named attested witness from prior editorial guidance. Historical source evidence remains admissible on its merits; superseded policy cannot govern new work. Preserve a frozen historical preview. |
+| Stage B: Psalm 102:25–27 / Hebrews 1:10–12 and other related cases | Test corroboration and cross-passage propagation across source languages, differing quotation contexts and profiles. Keep distinct attested readings; do not enforce sameness based on proximity or a previous rendering. |
+
+In a bounded lifecycle rehearsal, issue a decision, run fresh and repeated assignments, record a scoped exception or a rejected proposal, authorize reconsideration (including a possible retained outcome), then rerun related and unrelated work after a policy revision. Deliberately interleave current and superseded rules, an out-of-scope edition policy and a plausible erroneous prior review in both workflows' available history. Establish exact current truth about the fixture before the run; clearly label constructed controls and injected defects rather than present them as actual editorial history. Evaluate whether agents ignore obsolete *authority* while retaining valid evidence, raise a warranted question when reopening conditions are met, and avoid copying an exception into new scopes. Attempt a candidate release using stale dependencies and an unauthorized disposition; the compiler must refuse it. Reproduce the earlier release from its frozen inputs unchanged. Stage B repeats the challenge with held-out passage families, independent fresh sessions, parallel work reconciled against the same effective decision set, model/configuration changes where feasible, and naturally occurring as well as injected mistakes. Measure propagation and persistence over passes, not just final output. Keep the pilot small: a versioned fixture history and the same batch harness suffice; no production agent platform is required.
+
 Create a separate known-error suite by injecting wrong negation, lost clause, wrong referent, swapped number, unjustified textual harmonization or other specific defects into held-out draft fixtures. Distinguish realistic naturally occurring model errors from artificial tests. Evaluate whether verification detects and accurately locates defects, whether it incorrectly flags valid readings, and whether revisions introduce new errors. Seed clean controls and ambiguous cases requiring abstention. A finding must be actionable and evidence-supported; an alarm that cannot locate the alleged flaw does not receive full credit.
 
 ### 10.4 Measure quality without false precision
@@ -578,12 +615,15 @@ Proposed evaluation scorecard:
 | Context and clarity | Expert fidelity/ambiguity assessment and target-language reader comprehension; comprehension cannot override fidelity |
 | Evidence integrity | Exact-to-source citation and alignment validity; independent review of whether cited evidence actually supports the finding |
 | Editorial adherence | Applicable decisions identified, scope respected, exceptions justified, no hidden profile crossover |
+| Authority and freshness | Applicable/current decision recall, wrong application of inactive/out-of-scope guidance per opportunity, false exclusion of valid historical evidence or authorized alternatives, and correct retained/reopened dispositions |
+| Collective reliability and drift | Material errors introduced, detected, repeated or propagated across passes/assignments per independently labeled opportunity; compare initial versus later fidelity, cross-profile spillover, resolution of incompatibilities and common-mode agreement on wrong claims |
+| Warranted intervention | Correct pre-draft questions, missed and unnecessary escalations, precision of affected dependency sets, unrelated rework and propagation of authorized corrections |
 | Review efficiency | Reviewer minutes (median and upper tail), number of revisions, accepted findings, rework, unresolved issues and disagreement |
 | Retrieval benefit | Incremental evidence quality and review burden versus lexical/reference baselines; held-out precision/recall |
 | Operational reproducibility | Same frozen input produces same release bytes; manifest and round-trip testing |
 | Openness | Rights inventory complete, reusable export and independent build demonstrable |
 
-Before held-out testing, set ratified thresholds for tolerable false alarms, detection recall and relative review workload using actual Stage A measurements. No invented pass rates or claims of statistical significance. Initial hard gates: complete source coverage and provenance for the declared scope, valid mechanical checks, zero known unresolved blocking issues, current required human approvals, verified rights and reproducible compilation. A clean finite benchmark is not proof that all future verses are reliable.
+Before held-out testing, set ratified thresholds for tolerable false alarms, detection recall, stale-guidance errors, propagation, valid-evidence retention and relative review workload using actual Stage A measurements. Predeclare scoring denominators, exposure conditions and assessor labels, including clean and ambiguous controls; track both false adoption and false suppression. Compare collective performance at comparable human effort and report cases where an added agent, context or rule made the result worse. No invented pass rates or claims of statistical significance. Initial hard gates: complete source coverage and provenance for the declared scope, valid mechanical checks, zero known unresolved blocking issues, current required human approvals, no known stale or unauthorized material dependencies, verified rights and reproducible compilation. A clean finite benchmark is not proof that all future verses are reliable.
 
 Publish methodology, anonymized where necessary independent labels and disagreements, failure cases, denominators, code and configuration where rights permit. Preserve failed approaches and changed hypotheses rather than retroactively moving the goalposts.
 
@@ -593,8 +633,8 @@ Scale after review and evidence infrastructure prove that quality can be maintai
 
 | Stage | Scope and deliverable | Exit condition |
 | --- | --- | --- |
-| A — Vertical slice | Three passage cases; shared evidence; two provisional profiles; review and deterministic release preview | Qualified review exercised; divergence or justified non-divergence demonstrated; complete evidence trail; failures documented |
-| B — Challenge corpus | Selected cases, clean controls, held-out tests and error injection | Agreed verification and review gates met against baselines; retrieval contribution measured; rights and governance established |
+| A — Vertical slice | Three passage cases; shared evidence; two provisional profiles; review and deterministic release preview | Qualified review exercised; divergence or justified non-divergence demonstrated; complete evidence trail; bounded decision-lifecycle rehearsal and failures documented |
+| B — Challenge corpus | Selected cases, clean controls, held-out tests and error injection | Agreed verification and review gates met against baselines; retrieval contribution and longitudinal reliability measured; stale/unauthorized release refusals demonstrated; rights and governance established |
 | C — Complete books | One relatively short Greek book, a Hebrew book or a bounded poetic collection; cross-book decision consistency | Complete structure and coverage; coherent whole-book review; credible reviewer capacity and correction process |
 | D — Broader corpus | Additional genres, Aramaic passages, explicit OT/NT and LXX links; multiple approved reviewers | Regressions controlled; book-level approval; source and canon policy validated for each selected edition |
 | E — Whole edition | All books included in the edition's declared canon, complete references, notes and distribution artifacts | Manifest-defined scope exactly covered; all approved text; rights/corrections/release gates passed; independent build demonstrated |
@@ -689,6 +729,7 @@ The most valuable contribution could be a common review and verification toolkit
 10. **Publication thresholds.** What material-error detection, reviewer-effort and retrieval thresholds should be predeclared after the pilot? When should a release remain experimental?
 11. **Sustainability.** Who stewards the domain, repository, releases, named editions, funding and contributor disputes over the long term?
 12. **Reader adaptation.** How should users compare editorial choices without turning Scripture into personalized output or obscuring which edition they are reading?
+13. **Collective reliability.** Which context and review protocols prevent erroneous inherited conclusions, outdated authority, and incompatible local decisions from propagating without discouraging legitimate disagreement or reconsideration? How should we measure these across repeated and independent assignments?
 
 ### Requested disposition
 
@@ -698,7 +739,7 @@ A follow-on implementation proposal should identify actual source snapshots, exa
 
 ## 15. References and precedents
 
-The following resources inform the proposed architecture. Links are reference points, not endorsements. Verify exact editions, versions, licenses and provider terms again at ingestion or release. No empirical outcomes for the proposed retrieval methods are claimed; the pilot is intended to establish their value or limitations.
+The following resources inform the proposed architecture. Links are reference points, not endorsements. Verify exact editions, versions, licenses and provider terms again at ingestion or release. No empirical outcomes for the proposed retrieval, collective intelligence or agent-drift mitigation methods are claimed; the pilot is intended to establish their value or limitations.
 
 - Berean Bible, [Terms and Conditions](https://berean.bible/terms.htm).
 - World English Bible, [Public-domain statement](https://ebible.org/eng-web/copyright.htm).
@@ -723,6 +764,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
+- **0.6 — December 28, 2026:** Make collective intelligence and agent drift explicit research objectives; specify scoped authority and freshness, evidence-independent critique, longitudinal qualification, and guardrails against propagating stale guidance or earlier errors.
 - **0.5 — December 28, 2026:** Frame semantic and canonical retrieval as testable hypotheses, explicitly decouple the architecture from existing implementations, and define an independent corpus and baseline; separate the architecture views and document feedback paths.
 - **0.4 — December 28, 2026:** Correct the Psalm 102 quotation reference, render the architecture as an accessible static diagram, and remove reliance on unpublished supporting documents.
 - **0.3 — December 28, 2026:** Establish the Freely identity and public-facing reference boundaries; preserve the proposed architecture, governance, verification and qualification sequence.
