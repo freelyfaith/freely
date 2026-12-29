@@ -1,0 +1,10 @@
+{{ define "main" }}
+<section class="wrap section-page">
+  {{ if eq .Section "rfd" }}<h1>Requests for Discussion</h1>
+  <p>Proposals for Freely's architecture and governance.</p>
+  {{ range partial "agent/rfds.html" . }}<article><h2><a href="{{ .RelPermalink }}">RFD {{ .Params.rfd }} — {{ .Title }}</a></h2><p>Revision {{ .Params.revision }} · {{ .Params.status }}</p></article>{{ end }}
+  {{ else }}<h1>{{ .Title }}</h1>
+  {{ .Content }}
+  {{ range .Pages }}<article><h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2></article>{{ end }}{{ end }}
+</section>
+{{ end }}

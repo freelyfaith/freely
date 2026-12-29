@@ -1,0 +1,22 @@
+name: Mermaid authoring compatibility
+on:
+  push:
+    branches: [main]
+    paths: ['site/scripts/render_diagrams.sh', 'site/scripts/check_render_script.py', '.github/workflows/render-compat.yml']
+  pull_request:
+    paths: ['site/scripts/render_diagrams.sh', 'site/scripts/check_render_script.py', '.github/workflows/render-compat.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-system-bash:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test using stock macOS Bash
+        run: |
+          /bin/bash --version
+          FREELY_BASH=/bin/bash python3 site/scripts/check_render_script.py

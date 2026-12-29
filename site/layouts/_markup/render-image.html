@@ -1,0 +1,6 @@
+{{- if hasPrefix .Destination "diagrams/" -}}
+  {{- $src := printf "/rfd/%s" .Destination | relURL -}}
+  <a class="diagram-link" href="{{ $src }}" aria-label="Open full-size diagram: {{ .PlainText }}"><img src="{{ $src }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }}></a>
+{{- else -}}
+  <img src="{{ .Destination | safeURL }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- end -}}

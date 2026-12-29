@@ -1,0 +1,22 @@
+{{- /* Alternate representations are public content files, not executable client code. */ -}}
+{{- if and (not site.Params.preview) (ne .Kind "404") -}}
+  {{ with .OutputFormats.Get "html" }}<link rel="canonical" href="{{ .Permalink }}">{{ end }}
+{{- end -}}
+{{- with .OutputFormats.Get "json" }}<link rel="alternate" type="application/json" href="{{ .Permalink }}" title="{{ if $.IsHome }}Proposal catalog{{ else }}Page metadata{{ end }}">{{ end }}
+{{- with .OutputFormats.Get "markdown" }}<link rel="alternate" type="text/markdown" href="{{ .Permalink }}" title="Markdown export">{{ end }}
+{{- if .IsHome }}
+<link rel="alternate" type="text/plain" href="{{ "llms.txt" | absURL }}" title="Agent-readable index">
+{{- end -}}
+{{- if and (not site.Params.preview) (ne .Kind "404") -}}
+  {{- $html := (.OutputFormats.Get "html").Permalink -}}
+  {{- $schema := dict "@context" "https://schema.org" "@type" "WebPage" "name" .Title "url" $html "inLanguage" "en" -}}
+  {{- if .IsHome -}}
+    {{- $schema = dict "@context" "https://schema.org" "@type" "WebSite" "name" site.Title "description" site.Params.description "url" $html "inLanguage" "en" -}}
+  {{- else if partial "agent/is-rfd.html" . -}}
+    {{- $schema = merge $schema (dict "@type" "TechArticle" "headline" (printf "RFD %s — %s" .Params.rfd .Title) "version" .Params.revision "creativeWorkStatus" .Params.status "identifier" (printf "RFD %s" .Params.rfd)) -}}
+    {{- if not .Date.IsZero -}}
+      {{- $schema = merge $schema (dict "dateCreated" (.Date.Format "2006-01-02")) -}}
+    {{- end -}}
+  {{- end }}
+<script type="application/ld+json">{{ $schema | jsonify | safeJS }}</script>
+{{- end -}}

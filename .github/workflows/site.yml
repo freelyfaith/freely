@@ -1,0 +1,38 @@
+name: Build Hugo site
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'rfd/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'rfd/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Mermaid authoring script without Node.js
+        run: python3 site/scripts/check_render_script.py
+      - name: Install pinned Hugo release
+        env:
+          HUGO_VERSION: "0.173.2"
+          HUGO_SHA256: "39c0e752107a8c38249cc44d5202c702b449a691619f977c4d011bec052c8d02"
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_${HUGO_VERSION}_linux-amd64.tar.gz" -o "$RUNNER_TEMP/hugo.tar.gz"
+          echo "$HUGO_SHA256  $RUNNER_TEMP/hugo.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C "$RUNNER_TEMP" hugo
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build the site
+        run: |
+          hugo version
+          hugo --source site --gc --minify
+      - name: Verify output
+        run: python3 site/scripts/check_build.py
+      - name: Verify preview and publication modes with RFD and ordinary page fixtures
+        run: python3 site/scripts/check_modes.py

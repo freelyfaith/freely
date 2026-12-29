@@ -1,0 +1,2 @@
+{{- $record := partial "agent/record.html" . -}}
+{{- merge $record (dict "schema_version" 1 "site_preview" site.Params.preview "license_granted_by_metadata" false) | jsonify (dict "indent" "  ") -}}

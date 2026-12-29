@@ -1,0 +1,10 @@
+{{- partial "agent/context.html" . }}
+## Full proposal text
+
+{{ range partial "agent/rfds.html" . }}
+---
+Canonical HTML: {{ (.OutputFormats.Get "html").Permalink }}
+Markdown export: {{ (.OutputFormats.Get "markdown").Permalink }}
+
+{{ partial "agent/markdown-document.html" . }}
+{{ end -}}

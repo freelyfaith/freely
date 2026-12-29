@@ -1,0 +1,23 @@
+{{- partial "agent/context.html" . }}
+## Founding proposals
+
+{{ range partial "agent/rfds.html" . -}}
+- [RFD {{ .Params.rfd }} — {{ .Title }}]({{ (.OutputFormats.Get "markdown").Permalink }}): Revision {{ .Params.revision }}, {{ .Params.status }}. Markdown export of the corresponding RFD; cite its canonical HTML URL or source and revision.
+{{ end }}
+## Machine-readable discovery
+
+- [Proposal catalog and metadata]({{ "index.json" | absURL }}): JSON index of proposals, revisions, source locations, and Markdown checksums.
+- [Full proposal context]({{ "llms-full.txt" | absURL }}): combined text of the indexed RFDs in one file.
+
+## Project policies and participation
+
+- [Project repository]({{ site.Params.repository }}): source and discussion history.
+- [Contribution guidelines]({{ site.Params.repository }}/blob/main/CONTRIBUTING.md): review and contribution process.
+- [Proposed licensing and source rights]({{ site.Params.repository }}/blob/main/LICENSING.md): proposed artifact licensing and permission gates.
+- [Rights notices]({{ site.Params.repository }}/blob/main/NOTICE.md): attribution and rights notices.
+- [Discuss the proposal]({{ site.Params.repository }}/issues): questions, critiques and proposed corrections.
+
+## Optional
+
+- [Website]({{ (site.Home.OutputFormats.Get "html").Permalink }}): human-readable overview.
+- [RFD listing]({{ "rfd/" | absURL }}): human-readable proposal catalog.
