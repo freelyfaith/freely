@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.9.1"
+revision: "0.9.2"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.9.1 |
+| Revision | 0.9.2 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -638,8 +638,38 @@ Add a bounded challenge set across literary genres and textual traditions:
 | Luke 24:25–32, 44–47 | Passage context, intertextual discovery and reader-facing explanation |
 | Psalm 102:25–27 / Hebrews 1:10–12 | LXX/NT correspondence, quotation context and source numbering |
 | Mark 16:9–20 | Variant policy and representation of material with differing textual status |
+| Revelation 1:1–3; 22:7, 9 | Contextual force of τηρέω; consistency across repeated prophetic language without imposing a universal gloss |
+| Daniel 7:9–14 / Matthew 24:29–31 | Aramaic/Greek intertextual motion, viewpoint and destination; distinguish lexical choices from eschatological interpretation |
+| 1 Thessalonians 4:13–18 | Distinguish lexical meaning, historical reception imagery and contextual inference about the meeting with the Lord |
 
 Qualified reviewers may revise this list. Freeze a development/test split before tuning prompts or ranking weights. Include examples not chosen for their famous translation issues. Reserve entire related passage families or books as appropriate so closely parallel passages do not leak into the held-out set.
+
+#### Additional translation-decision challenge cases
+
+The following are candidate Stage B review packets, not adopted renderings or assertions that a particular English edition is defective. They specify questions, evidence requirements, possible failure modes and lifecycle exercises; qualified assessors must establish admissible interpretations from pinned, rights-cleared source texts before scoring. Do not use preselected English wording as a generation target or a scoring oracle. These cases do not increase the Stage A candidate ceiling or commit the project to a particular eschatological position.
+
+**B-REV-01 — Revelation 1:3: contextual force of τηρέω (*tēreō*).**
+
+- **Question:** Does a rendering such as keep, observe, obey or take to heart adequately convey the force of the participle τηροῦντες in the blessing upon readers and hearers? What does the relationship between hearing and keeping the prophecy contribute to its force?
+- **Evidence packet:** Revelation 1:1–3 and 22:7–9, with the actual Greek forms, syntax, objects, local literary context and relevant occurrences elsewhere in the book (including 3:10 as a contextual contrast). Compare independently assessed lexical evidence. Examine whether action is entailed or pragmatically conveyed, whether a natural English idiom preserves that implication, and whether repeated terms carry deliberate literary connections.
+- **Adversarial controls:** Do not infer from a single dictionary gloss that every instance means obedience, or assume an idiom necessarily removes an obligation. Do not reduce prophecy to prediction or introduce a command not supported by the clause. Challenge a critic that inherits a prior rule that the same lemma must always have the same English wording.
+- **Decision exercise:** Propose a scope-limited policy for the recurring prophecy/keeping construction, with separate reviewed occurrence membership and a recorded rationale for exceptions. Reconsider the policy when a new contextual finding is introduced; assess impact on related renderings and notes without invalidating distinct senses or another edition merely because the same lemma occurs. The assessment may retain the prior wording, adopt an alternative or defer.
+
+**B-INT-01 — Daniel 7:13–14 / Matthew 24:30: motion, viewpoint and intertextual evidence.**
+
+- **Question:** What direction, viewpoint or destination does each source text actually specify, and what might an English choice between come, go and approach lead a reader to infer? Distinguish the language of Daniel's vision from how Matthew employs that imagery; lexical range alone does not settle the relationship between ascension, enthronement and future coming.
+- **Evidence packet:** Daniel 7:9–14 in its Aramaic context, the named Old Greek and Theodotion witnesses where cleared, Matthew 24:29–31 and relevant candidate parallels (Mark 13:26, Luke 21:27, Matthew 26:64, Acts 1:9–11, Revelation 1:7). Align source spans, including Matthew's ἐρχόμενον (from ἔρχομαι), agents, movement, observer perspective, destination and timing; record differences among the witnesses. Classify each relationship as a plausible allusion, explicit textual correspondence, narrative comparison or weaker thematic connection based on evidence rather than vector rank.
+- **Adversarial controls:** Do not treat Daniel 7 as Hebrew, infer that every use of ἔρχομαι specifies movement toward the reader, or force Matthew to reproduce Daniel's destination or temporal setting. Conversely, do not rewrite a traditional coming rendering as going simply to privilege an ascension interpretation. Distinguish what the grammar supports from proposed theological inferences; retain defensible alternatives.
+- **Decision exercise:** Make any edition policy on viewpoint explicit and scoped to reviewed occurrences/relationships. Compare immediate-source analysis, exact reference/lexical retrieval and semantic retrieval with the same rights-cleared source access. Require a warrant for admitting or rejecting an intertextual edge; a changed relationship or interpretation may affect commentary without necessarily changing Scripture bytes. Re-evaluate only dependencies whose evidence or effective obligations changed.
+
+**B-PRAG-01 — 1 Thessalonians 4:17: meeting, reception and implied subsequent movement.**
+
+- **Question:** What is expressed by ἁρπαγησόμεθα (from ἁρπάζω) and εἰς ἀπάντησιν (from ἀπάντησις)? Does the meeting language evoke the reception of an arriving dignitary, and if so, what does that contribute to the interpretation rather than the direct translation? Does the passage explicitly identify where the gathered believers go after the meeting?
+- **Evidence packet:** 1 Thessalonians 4:13–18, with the local sequence of events, participants, syntax and explicit spatial expressions; compare the meeting construction in Matthew 25:6 and Acts 28:15. Examine rights-cleared historical evidence for ancient reception customs, counterexamples to a mandatory technical sense, and the possible relevance of Exodus 19's theophany imagery. Treat proposed literary and cultural relationships as claims to verify, not established equivalences.
+- **Adversarial controls:** Do not define ἀπάντησις as necessarily an escort back to a particular destination in every occurrence; do not insert an unstated journey, additional return event or tribulation timetable. Distinguish the catching-up verb from the meeting expression and the history of the English theological term rapture. A plausible reception reading is neither a proof nor a disproof of an entire eschatological system.
+- **Decision exercise:** Record separate lexical analysis, historical-context findings, interpretive claims, approved wording and edition-specific explanatory notes. Ask reviewers whether an explanatory choice warrants a note, a rendering change, further evidence or no change. Test an incorrect agent assertion presented as an adopted lexical rule, a scoped legitimate reconsideration and the preservation of unaffected approvals; do not let the earlier conclusion acquire governing authority through retrieval or repetition.
+
+For all three cases, evaluate source fidelity, handling of uncertainty, false claims of lexical or intertextual equivalence, preservation of warranted scope, and the distinction between translation and explanatory interpretation. Use independent assessments of actual source evidence and the RFD 0002 lifecycle to test effective authority, scope, stale findings, legitimate reconsideration and selected-rendering impact. Treat the passages and their close parallels as related families when defining held-out splits. Allocate actual reviewer time before running the cases; no empirical results, approved theological decisions or corpus rights are asserted by listing them.
 
 ### 10.3 Baselines and blinded error testing
 
@@ -861,6 +891,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
+- **0.9.2 — December 29, 2026:** Add three optional Stage B translation-decision challenge cases covering contextual lexical force, intertextual viewpoint and pragmatic inference, with source evidence, negative controls and lifecycle exercises. Stage A scope and proposed editorial positions are unchanged.
 - **0.9.1 — December 28, 2026:** Make the motivating risks of iterative error amplification and unestablished independent creation and reuse rights explicit; the underlying verification and licensing proposals are unchanged.
 - **0.9 — December 28, 2026:** Align the architecture with RFD 0002's effective authority, exact selection, scoped impact and dependency-specific re-review; distinguish qualified blockers from ordinary inquiries, specify human rehearsal and adversarial qualification, and establish source-first drafting, operation-specific rights and originality controls. No source edition, licensing grant or scholarly policy is adopted by this revision.
 - **0.8.1 — December 28, 2026:** Clarify two remaining Stage A references to match the one-primary-profile pilot and scoped second-profile rehearsal. No substantive change.
