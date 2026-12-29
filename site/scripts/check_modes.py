@@ -35,7 +35,7 @@ def main():
         config = candidate / "site/hugo.toml"
         original = config.read_text()
         for mode in ("true", "false"):
-            updated, count = re.subn(r"(?m)^preview\s*=\s*(true|false)\s*$", f"preview = {mode}", original)
+            updated, count = re.subn(r"(?m)^([ \t]*)preview[ \t]*=[ \t]*(true|false)[ \t]*$", rf"\g<1>preview = {mode}", original)
             if count != 1:
                 raise RuntimeError("Expected exactly one params.preview setting")
             config.write_text(updated, encoding="utf-8")
