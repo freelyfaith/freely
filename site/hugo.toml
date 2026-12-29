@@ -29,7 +29,7 @@ enableRobotsTXT = true
 [[module.mounts]]
   source = "../rfd"
   target = "content/rfd"
-  excludeFiles = ["diagrams/**"]
+  files = ["*.md", "**/*.md"]
 
 [[module.mounts]]
   source = "static"

@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.4"
+revision: "0.5"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.4 |
+| Revision | 0.5 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -80,7 +80,7 @@ Out of scope for the first prototype:
 - an AI pastor, devotional chatbot or personalized rewriting of Scripture;
 - deciding which church tradition is correct through model agreement, similarity scores or majority voting;
 - building a large custom review platform before the evidence model and review workflow have been qualified;
-- reproducing the entire prior computational biblical research program, constructing an exhaustive intertextual graph, or making research-model performance a prerequisite for releasing accurately reviewed Scripture;
+- constructing an exhaustive intertextual graph, reproducing unrelated computational research, or making experimental retrieval performance a prerequisite for releasing accurately reviewed Scripture;
 - commercial exclusivity, proprietary control over compliant downstream editions, or dependence on a single AI provider.
 
 ## 3. The shared translation foundation
@@ -302,7 +302,7 @@ Suggested initial implementation:
 
 - Git for RFDs, schemas, source manifests, editorial policy, reviewable passage files, fixture definitions and release manifests.
 - Python or another practical batch-worker language for source adapters, analysis/retrieval experiments, structured generation, verification and evaluation. No need to commit to an implementation language until the vertical slice proves useful.
-- PostgreSQL with pgvector for the existing multilingual corpus and derived retrieval indexes; relational metadata and adjacency lists for source relationships, review dependencies and graph traversal.
+- Begin with versioned corpus files and the simplest local index that supports the pilot. Relational storage is a candidate for source relationships, review dependencies and graph traversal; PostgreSQL with pgvector is one possible implementation if measured scale, query requirements and operational cost justify it. No existing database, vector store, graph engine or application architecture is required.
 - Content-addressed files or object storage for immutable source payloads, model-run artifacts and completed releases; export the authoritative database objects to independently usable formats.
 - JSON Schema or equivalent typed validation. Version all schemas and migration contracts. Import/export round-trip tests protect ref integrity.
 - A small CLI to ingest, align, generate, verify, queue reviews, import review dispositions, freeze and build. Jobs are idempotent, checkpointed and keyed by input hashes.
@@ -312,15 +312,15 @@ Workers operate against pinned read-only sources and write only proposed records
 
 ## 6. Corpus and semantic vector infrastructure: the shared Scripture knowledge layer
 
-### 6.1 Build on existing work, without overstating it
+### 6.1 Research questions and architectural independence
 
-The publicly accessible [Thread Bible project](https://thethreadbible.com/) illustrates verse and chapter exploration through semantic relationships. Freely proposes a source-first, offline pipeline on its own merits: pin exact source text, retrieve candidate relationships through lexical and semantic signals, review evidence, then publish deterministic static artifacts.
+Freely proposes to make the structure of Scripture explicit and inspectable instead of relying solely on raw text and a model's trained weights. Source texts contain linguistic, literary and intertextual relationships that can be studied using direct evidence. Computational retrieval may help discover relevant relationships across books, languages and textual traditions, but whether it improves translation or reading is an empirical question for this project.
 
-This proposal carries those ideas into translation. Existing OpenAI embedding assets, pgvector indexes, multilingual LaBSE experiments, canonical-path hypotheses and manuscript comparisons are potentially valuable starting material. They are not a verified inventory of currently usable data, and their previous quantitative research results should not be presented as validated findings without recovering and reproducing the applicable experiments.
+The central hypotheses are that source-aware retrieval can supply evidence a model might otherwise overlook, that intermediary passages may connect concepts missed by a direct similarity search, and that explicitly retrieving contrasting evidence can reveal misleading parallels and reduce one-sided readings. Cross-language retrieval may also help identify candidate correspondences for investigation. None of these hypotheses is a claim of demonstrated performance, manuscript ancestry, doctrinal agreement or scholarly validation.
 
-Earlier internal exploratory research considered canonical chains, intermediate bridge verses, model-dependent semantic graphs, denominational proof-texting and cross-language manuscript comparison. Its architectural contribution is the recognition that Scripture has discoverable relational structure beyond a list of verses. Semantic coherence can coexist with doctrinal disagreement; retrieval should therefore seek competing evidence rather than let proximity choose a theological position. Manuscript comparison likewise motivates source-aware cross-language retrieval without treating proximity as evidence of textual ancestry or authority. These are design considerations, not claims of independently reproduced empirical results. The underlying unpublished research is not a dependency or a basis for release qualification (see §15).
+Design the prototype from its requirements, not from an inherited application architecture. Start with an independently assembled, rights-cleared source corpus and simple exact-reference and lexical baselines. Add embeddings, graph traversal and other representations only where they address a stated research question. Compare each against the baseline and measure its contribution and review cost. Storage, indexing, model choice, processing strategy and reader-facing delivery remain engineering decisions to be warranted by evidence.
 
-Before reusing prior derived assets, conduct a read-only inventory of their corpus and index metadata: editions, textual hashes, model identities, dimensions, preprocessing, pooling, normalization, distance operators, coverage, graph construction and redistribution rights. Existing verses or neighbors can be reused only when their source identities and generation metadata match the proposed corpus. For example, previous KJV/OpenAI and multilingual LaBSE graph experiments are separate artifacts; a newer BSB vector corpus is yet another artifact, not an interchangeable index.
+Existing assets, if any, are optional inputs rather than architectural commitments. Before admitting an imported index or corpus, independently establish its source identities, textual hashes, model identities, dimensions, preprocessing, pooling, normalization, distance operators, coverage, graph construction and redistribution rights. Reject or regenerate assets whose provenance cannot be established. No earlier research result, existing vector inventory or implementation is assumed to be valid or necessary for Freely.
 
 ### 6.2 Sources, representations and vectors
 
@@ -344,7 +344,7 @@ Treat a token embedding, a sentence embedding and an aggregate passage vector as
 
 A vector artifact should contain the source digest and unit ID, exact input representation and preprocessing hash, provider/model identifier and revision where observable, dimensions, pooling and normalization, metric/operator, run ID, date, and rights metadata. Do not compare raw cosine values across embedding models, different normalization policies or granularities. Maintain separate vector spaces and separately calibrated evaluations; rank fusion can combine rankings without pretending that raw distances are comparable.
 
-For candidate model configurations, use the actual existing embeddings if validated, experiment with [OpenAI embedding models](https://developers.openai.com/api/docs/guides/embeddings) and [LaBSE](https://aclanthology.org/2022.acl-long.62/) or other appropriately licensed multilingual models. Performance on modern languages does not establish performance on biblical Hebrew, Aramaic or Koine Greek. Benchmark those languages and genres explicitly, including rare vocabulary, fragmentary witnesses and different source text lengths.
+For candidate model configurations, experiment with [OpenAI embedding models](https://developers.openai.com/api/docs/guides/embeddings) and [LaBSE](https://aclanthology.org/2022.acl-long.62/) or other appropriately licensed multilingual models. Performance on modern languages does not establish performance on biblical Hebrew, Aramaic or Koine Greek. Benchmark those languages and genres explicitly, including rare vocabulary, fragmentary witnesses and different source text lengths.
 
 ### 6.3 Embeddings in corpus generation
 
@@ -394,7 +394,7 @@ For example, a Creation → Incarnation → Restoration study might consider Gen
 
 The historical canonical-path approach used model-specific weighted k-nearest-neighbor graphs and shortest-path exploration. If canonical-path retrieval is tested, reproduce its construction where recoverable or document a new construction; evaluate exact vs approximate neighbors, directed nominations, symmetrization, hub bias, verse-length effects, alternate paths and contextual coherence. Keep pure vector graphs separate from evidence-enriched graphs. Compare themed paths with lexical and known-reference baselines, report uncertainty, and avoid claiming a shortest path is the most important or only valid spiritual connection.
 
-Bridge passages are useful precisely because direct semantic proximity can miss a relationship expressed through intermediate motifs, language changes or literary contexts. The earlier canonical-chains research provides candidate fixtures, not a catalog of accepted links. Where a reported path depends on an edition-specific reading (for example, Mark 15:28), it cannot be carried into another edition as if the same text were present. A reader should be able to inspect each transition, distinguish a direct quotation from a thematic parallel, and open the surrounding passage. Offer reviewed paths as one way to explore Scripture, never as exhaustive or privileged doctrinal arguments.
+One hypothesis is that intermediary passages may help readers discover relationships expressed through intermediate motifs, language changes or literary contexts that a direct similarity search misses. Build and independently label candidate paths for the pilot; do not assume any path is valid because a retrieval algorithm proposed it. Where a candidate path depends on an edition-specific reading (for example, Mark 15:28), it cannot be carried into another edition as if the same text were present. A reader should be able to inspect each transition, distinguish a direct quotation from a thematic parallel, and open the surrounding passage. Offer reviewed paths as one way to explore Scripture, never as exhaustive or privileged doctrinal arguments.
 
 A named LXX corpus is particularly important for studying OT quotations and allusions in Greek NT text. It should not be given an arbitrary default bonus or unconditional priority. Test Hebrew–NT, LXX–NT and combined retrieval separately against independently annotated known quotations, disputed allusions and challenging negatives. Differences in textual tradition and versification must remain visible.
 
@@ -406,7 +406,7 @@ Construct a versioned independent retrieval benchmark with known explicit links,
 
 Measure precision and recall at k, rank quality, actionable evidence acceptance, false-positive review burden and end-to-end review time. Compare lexical/reference-only, vector-only and hybrid retrieval; compare with/without LXX and model-diverse retrieval. Use ablations to determine whether embeddings improve translation evidence, not merely whether they produce pleasing neighbors. Keep thresholds on development cases and assess on held-out cases. Report denominators, retrieval scope and reviewer differences.
 
-The earlier adversarial research motivates matched negatives where passages share theological vocabulary but disagree in proposition, speaker, negation, roles, genre or context, and relevant positives that use dissimilar wording. Include these alongside source-specific variant and cross-language cases. Treat bridge candidates and manuscript comparisons as discovery tasks; independent labels and direct textual evidence must determine whether the retrieved relationship is warranted. Report any dependence on a particular model, language, witness coverage or edition rather than conflating a change in vector distance with a change in source meaning.
+Construct matched negatives where passages share theological vocabulary but disagree in proposition, speaker, negation, roles, genre or context, and relevant positives that use dissimilar wording. Include these alongside source-specific variant and cross-language cases. Treat bridge candidates and manuscript comparisons as discovery tasks; independent labels and direct textual evidence must determine whether the retrieved relationship is warranted. Report any dependence on a particular model, language, witness coverage or edition rather than conflating a change in vector distance with a change in source meaning.
 
 A failed retrieval experiment must not prevent accurate, independently approved text from shipping. Conversely, strong retrieval performance does not substitute for translation qualification.
 
@@ -538,7 +538,7 @@ Compare under comparable scope, source availability, review protocol and actual 
 - proposed retrieval-augmented pipeline;
 - direct comparison with existing open translation editions as reference baselines, not infallible answer keys.
 
-Within those existing comparisons, make the knowledge layer a small, bounded ablation, not a separate research milestone. On the same Stage A cases, compare the immediate source passage and ordinary context against an explicit evidence packet containing exact lexical/reference evidence, then add optional semantic and canonical-path retrieval. Hold source identity, profile, generation/review protocol and comparable token budgets constant; record which new evidence was relevant, whether it changed an analysis or prevented a specific error, and what burden it imposed on the reviewer. Stage B can exercise reviewed quotation chains, edition-sensitive bridge candidates and competing thematic clusters using its existing challenge corpus. Do not require a reconstructed whole-Bible graph to start Stage A; if historical vector assets fail the inventory, use a small freshly built, rights-cleared index or proceed without vectors and record the limitation.
+Within those existing comparisons, make the knowledge layer a small, bounded ablation, not a separate research milestone. On the same Stage A cases, compare the immediate source passage and ordinary context against an explicit evidence packet containing exact lexical/reference evidence, then add optional semantic and canonical-path retrieval. Hold source identity, profile, generation/review protocol and comparable token budgets constant; record which new evidence was relevant, whether it changed an analysis or prevented a specific error, and what burden it imposed on the reviewer. Stage B can exercise reviewed quotation chains, edition-sensitive bridge candidates and competing thematic clusters using its existing challenge corpus. Do not require a reconstructed whole-Bible graph to start Stage A; build a small, rights-cleared index specifically for the test or proceed without vectors and record the limitation.
 
 Hide workflow identities from scholarly reviewers where feasible. Measure human correction burden and final fidelity at comparable review effort; record actual costs and latency rather than comparing one system's final reviewed output with another system's unchecked draft.
 
@@ -608,7 +608,7 @@ A reader opens a named edition and finds the text, not a chat response. The defa
 
 The reader and translation pipeline should resolve relationships and edition-specific evidence from the same versioned knowledge layer. Presentation differs from retrieval for a translation worker: the reader sees released text and appropriately qualified relationships, not unreviewed neighbor lists passed off as commentary. An edition switch changes the selected released text and applicable editorial explanation; it does not rewrite a passage or change the underlying source evidence to match the reader.
 
-The Thread Bible is a precedent for the exploration layer, not a prerequisite for owning or reading an edition. Public datasets and file formats should make integration into existing open Bible tools possible without a service agreement. A reader built on an existing Bible edition should remain separate from experimental rendering data; it could consume approved connections, verified evidence or new released editions incrementally without replacing its original corpus.
+The exploration layer is an optional capability, not a prerequisite for owning or reading an edition. Public datasets and file formats should make integration into existing open Bible tools possible without a service agreement. A reader built on an existing Bible edition should remain separate from experimental rendering data; it could consume approved connections, verified evidence or new released editions incrementally without replacing its original corpus.
 
 Reader autonomy matters. Selecting an edition or explanatory profile is deliberate; do not infer a person's theological affiliation from their reading history or use a belief profile to nudge a preferred interpretation. Scripture remains visibly distinct from editorial and computational material.
 
@@ -662,7 +662,7 @@ The most valuable contribution could be a common review and verification toolkit
 6. **Reviewer qualification.** Which credentials, source-language competencies, independent review requirements and correction procedures are necessary for named editions? How will reviewers be supported and compensated if needed?
 7. **Licensing.** Can the selected source and generation architecture actually support CC0 translation releases? What component attributions and downstream rights are essential?
 8. **Model design.** Which model families provide complementary value, how can common-mode failures be detected, and what role is appropriate for an open-weight multilingual model? How much provenance can be released?
-9. **Retrieval.** Which embedding data can we lawfully reuse, and do original-language, multilingual and LXX routes offer demonstrated improvement over exact reference and lexical retrieval?
+9. **Retrieval.** Which source representations, retrieval methods and embedding models, if any, demonstrably improve on exact reference and lexical retrieval for translation review or reader exploration?
 10. **Publication thresholds.** What material-error detection, reviewer-effort and retrieval thresholds should be predeclared after the pilot? When should a release remain experimental?
 11. **Sustainability.** Who stewards the domain, repository, releases, named editions, funding and contributor disputes over the long term?
 12. **Reader adaptation.** How should users compare editorial choices without turning Scripture into personalized output or obscuring which edition they are reading?
@@ -675,7 +675,7 @@ A follow-on implementation proposal should identify actual source snapshots, exa
 
 ## 15. References and precedents
 
-The following resources inform the proposed architecture. Links are reference points, not endorsements. Verify exact editions, versions, licenses and provider terms again at ingestion or release. No historical embedding statistics are presented here as independently reproduced.
+The following resources inform the proposed architecture. Links are reference points, not endorsements. Verify exact editions, versions, licenses and provider terms again at ingestion or release. No empirical outcomes for the proposed retrieval methods are claimed; the pilot is intended to establish their value or limitations.
 
 - Berean Bible, [Terms and Conditions](https://berean.bible/terms.htm).
 - World English Bible, [Public-domain statement](https://ebible.org/eng-web/copyright.htm).
@@ -693,7 +693,6 @@ The following resources inform the proposed architecture. Links are reference po
 - U.S. Copyright Office, [Copyright and Artificial Intelligence, Part 2: Copyrightability announcement](https://www.copyright.gov/newsnet/2025/1060.html).
 - Feng et al., [Language-agnostic BERT Sentence Embedding](https://aclanthology.org/2022.acl-long.62/), ACL 2022.
 - OpenAI, [Vector embeddings documentation](https://developers.openai.com/api/docs/guides/embeddings).
-- [The Thread Bible](https://thethreadbible.com/) and its [source repository](https://github.com/withvectors/thethreadbible): prior semantic exploration.
 
 The proposed methods and qualification plan stand on their own. No unpublished study is cited as evidence for empirical performance or needed to inspect or adopt this proposal. Any future quantitative claims will require accessible evidence, permissions and appropriate reproducibility checks.
 
@@ -701,6 +700,7 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 
 ### Revision history
 
+- **0.5 — December 28, 2026:** Frame semantic and canonical retrieval as testable hypotheses, explicitly decouple the architecture from existing implementations, and define an independent corpus and baseline.
 - **0.4 — December 28, 2026:** Correct the Psalm 102 quotation reference, render the architecture as an accessible static diagram, and remove reliance on unpublished supporting documents.
 - **0.3 — December 28, 2026:** Establish the Freely identity and public-facing reference boundaries; preserve the proposed architecture, governance, verification and qualification sequence.
 - **0.2 — December 28, 2026:** Formalize the shared Scripture knowledge layer, evidence context contract and bounded retrieval ablation.
