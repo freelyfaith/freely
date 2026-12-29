@@ -13,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install pinned Hugo release
         env:
           HUGO_VERSION: "0.173.2"
@@ -24,15 +26,9 @@ jobs:
           echo "$HUGO_SHA256  $RUNNER_TEMP/hugo.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C "$RUNNER_TEMP" hugo
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Build and verify required pages
+      - name: Build the site
         run: |
           hugo version
           hugo --source site --gc --minify
-          test -s site/public/index.html
-          test -s site/public/rfd/0001/index.html
-          test -s site/public/css/site.css
-          grep -Fq 'Scripture,' site/public/index.html
-          grep -Fq 'href=/rfd/0001/' site/public/index.html || grep -Fq 'href="/rfd/0001/"' site/public/index.html
-          grep -Fq 'An Open Architecture for Scripture Translation' site/public/rfd/0001/index.html
-          grep -Fq 'noindex,nofollow' site/public/index.html
-          ! grep -Rqi 'withvectors/ThatSermon\|freely-internal-charter' site/public
+      - name: Verify output
+        run: python3 site/scripts/check_build.py

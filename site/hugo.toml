@@ -1,5 +1,5 @@
 baseURL = "https://freely.faith/"
-languageCode = "en-us"
+locale = "en-us"
 title = "Freely"
 disableKinds = ["taxonomy", "term"]
 enableRobotsTXT = true
