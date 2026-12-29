@@ -1,4 +1,5 @@
 """Verify a built Hugo site in its configured indexing mode, without network access."""
+from check_agent import check_agent
 import argparse
 import hashlib
 import re
@@ -176,6 +177,8 @@ def main():
             fragment = unquote(u.fragment)
             if fragment and target in pages:
                 require(fragment in pages[target].ids, f"Broken fragment: {path.relative_to(ROOT)} → {link}")
+
+    check_agent(ROOT, REPO, config, args.require_fixture)
 
     if args.denylist_file:
         audit_private_terms(args.denylist_file)

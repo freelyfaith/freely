@@ -1,0 +1,8 @@
+{{- $html := (.OutputFormats.Get "html").Permalink -}}
+{{- $md := (.OutputFormats.Get "markdown").Permalink -}}
+{{- $json := (.OutputFormats.Get "json").Permalink -}}
+{{- $record := dict "kind" "request_for_discussion" "rfd" .Params.rfd "title" .Title "status" .Params.status "revision" .Params.revision "canonical_url" $html "markdown_url" $md "metadata_url" $json "source_url" (partial "agent/source-url.html" .) "markdown_sha256" (sha256 (partial "agent/markdown-document.html" .)) -}}
+{{- if not .Date.IsZero -}}
+  {{- $record = merge $record (dict "document_date" (.Date.Format "2006-01-02")) -}}
+{{- end -}}
+{{- return $record -}}

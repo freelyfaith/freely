@@ -6,6 +6,7 @@
   <title>{{ if .IsHome }}Freely · Scripture, freely given.{{ else }}{{ .Title }} · Freely{{ end }}</title>
   <meta name="description" content="{{ .Description | default site.Params.description }}">
   {{ if site.Params.preview }}<meta name="robots" content="noindex,nofollow">{{ end }}
+  {{ partial "agent/head.html" . }}
   <link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
   <link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
 </head>
@@ -19,6 +20,6 @@
     </nav>
   </header>
   <main id="main">{{ block "main" . }}{{ end }}</main>
-  <footer class="site-footer wrap"><span class="wordmark small">freely<span>.</span></span><p>Scripture, freely given.</p><a href="{{ site.Params.repository }}">Project repository</a></footer>
+  <footer class="site-footer wrap"><span class="wordmark small">freely<span>.</span></span><p>Scripture, freely given.</p><a href="{{ "llms.txt" | relURL }}">Agent index</a><a href="{{ site.Params.repository }}">Project repository</a></footer>
 </body>
 </html>

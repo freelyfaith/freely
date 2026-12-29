@@ -1,0 +1,6 @@
+{{- $rfds := slice -}}
+{{- range partial "agent/rfds.html" . -}}
+  {{- $rfds = $rfds | append (partial "agent/record.html" .) -}}
+{{- end -}}
+{{- $links := dict "canonical_url" (site.Home.OutputFormats.Get "html").Permalink "llms_url" ("llms.txt" | absURL) "full_context_url" ("llms-full.txt" | absURL) "repository_url" site.Params.repository "licensing_proposal_url" (printf "%s/blob/main/LICENSING.md" site.Params.repository) "contribution_url" (printf "%s/blob/main/CONTRIBUTING.md" site.Params.repository) -}}
+{{- dict "schema_version" 1 "kind" "freely_proposal_catalog" "name" site.Title "description" site.Params.description "site_preview" site.Params.preview "project_status" "founding_proposal" "qualified_editions" (slice) "license_granted_by_catalog" false "links" $links "proposals" $rfds | jsonify (dict "indent" "  ") -}}

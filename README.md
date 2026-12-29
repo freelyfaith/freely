@@ -28,6 +28,12 @@ hugo --source site --gc --minify
 
 Build output is in `site/public/`. Run `python3 site/scripts/check_build.py` after building, and `python3 site/scripts/check_modes.py` to exercise both indexing modes and additional RFD content. CI builds and checks the site; it does not deploy. The three architecture views use Mermaid source files (`.mmd`) in `rfd/diagrams/` with committed SVG exports (no browser JavaScript required). The RFD also enumerates the review branches and feedback paths that are not drawn in the forward-flow diagrams. When a diagram or its configuration changes, run `bash site/scripts/render_diagrams.sh` with Node.js/npm and a compatible browser available, then commit the source and updated SVG together. The script pins Mermaid CLI and records the source/configuration digest in each export. Run `python3 site/scripts/check_render_script.py` to test the authoring flow without Node.js or a browser (set `FREELY_BASH=/bin/bash` to test macOS system Bash). Normal Hugo builds require neither Node.js nor Mermaid. The planned public home is [freely.faith](https://freely.faith/). The preview is marked noindex until publication is approved.
 
+## Agent-readable representations
+
+The site generates `/llms.txt` as a concise Markdown discovery index, `/llms-full.txt` as the combined proposal text, and `/index.json` as a versioned proposal catalog. Each RFD has a canonical HTML page plus `index.md` and `index.json` representations, including proposal status, revision, source URL and a SHA-256 digest of the generated Markdown. These are generated from the same mounted RFD Markdown; no second corpus is maintained. HTML advertises the alternate formats. Published pages also emit canonical links and non-executable Schema.org JSON-LD.
+
+The preview build generates these representations for local review, but identifies itself as a preview, retains HTML noindex/nofollow and blocks crawling in robots.txt; its sitemap has no URLs. The public build permits crawling and advertises an HTML sitemap. Neither the discovery files nor robots.txt grant content rights, constitute approval of a translation, or provide an API. Host previews behind access control; crawler directives are not security.
+
 ## Licensing status
 
 Freely seeks CC0 for eligible original translation and evidence artifacts and MIT for code. [The proposed licensing scheme](LICENSING.md) is not yet a grant of any rights. Source, contributor and component rights must be established before publication; do not assume any imported resource or draft is freely redistributable.

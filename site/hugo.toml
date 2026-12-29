@@ -10,8 +10,8 @@ enableRobotsTXT = true
   description = "An open, verifiable foundation for translating, reading and understanding Scripture."
 
 [outputs]
-  home = ["html"]
-  page = ["html"]
+  home = ["html", "llms", "llmsfull", "json"]
+  page = ["html", "markdown", "json"]
   section = ["html"]
 
 [markup.goldmark.renderer]
@@ -39,3 +39,25 @@ enableRobotsTXT = true
   source = "../rfd/diagrams"
   target = "static/rfd/diagrams"
   files = ["*.svg"]
+
+# Agent-friendly representations of the same source documents.
+[mediaTypes."text/markdown"]
+  suffixes = ["md"]
+
+[outputFormats.LLMS]
+  mediaType = "text/plain"
+  baseName = "llms"
+  isPlainText = true
+  notAlternative = true
+
+[outputFormats.LLMSFULL]
+  mediaType = "text/plain"
+  baseName = "llms-full"
+  isPlainText = true
+  notAlternative = true
+
+[outputFormats.MARKDOWN]
+  mediaType = "text/markdown"
+  baseName = "index"
+  isPlainText = true
+  rel = "alternate"

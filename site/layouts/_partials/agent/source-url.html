@@ -1,0 +1,5 @@
+{{- $source := .File.Path -}}
+{{- if not (hasPrefix $source "rfd/") -}}
+  {{- $source = printf "site/content/%s" $source -}}
+{{- end -}}
+{{- return (printf "%s/blob/main/%s" (strings.TrimSuffix "/" site.Params.repository) $source) -}}

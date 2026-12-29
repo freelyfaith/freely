@@ -1,0 +1,7 @@
+{{- $pages := slice -}}
+{{- range where site.RegularPages "Section" "rfd" -}}
+  {{- if .Params.rfd -}}
+    {{- $pages = $pages | append . -}}
+  {{- end -}}
+{{- end -}}
+{{- return (sort $pages "Params.rfd") -}}
