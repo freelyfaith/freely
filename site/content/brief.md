@@ -20,9 +20,9 @@ Freely proposes an open foundation for the work of translating, reading and unde
 
 Existing Bible translations and the scholars who have produced them deserve respect. Open translations already demonstrate the possibilities of freely reusable Scripture. Many other translations and scholarly resources carry use restrictions, however, and the evidence behind individual translation decisions can be difficult for readers and future contributors to inspect.
 
-Artificial intelligence creates a new opportunity to assist translation and comparison, but fluent output is not proof of fidelity. A model may miss a grammatical distinction, inherit a theological assumption, or reproduce an earlier mistake. Another model agreeing with it does not establish that it is right.
+AI can assist translation, but two risks remain even when drafting from the original languages: **repeated review can amplify errors** rather than correct them, and a pretrained model may **reproduce protected expression** from a modern copyrighted translation. Model agreement does not establish fidelity; putting generated text under an open license does not establish the rights to do so.
 
-We want to explore a different approach: shared evidence, accountable decisions and qualified human judgment, with computing used to assist rather than replace careful study.
+We propose shared evidence, independent source assessment, accountable decisions, verified rights and qualified human judgment.
 
 ### One foundation, multiple faithful editions
 

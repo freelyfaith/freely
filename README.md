@@ -10,7 +10,7 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 
 - [Founding brief (two-page introduction)](site/content/brief.md)
 
-- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9, Request for Discussion)
+- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9.1, Request for Discussion)
 - [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.2, Request for Discussion)
 - [Synthetic decision-lifecycle rehearsal](prototype/README.md) — engineering fixtures only; not a translation
 - [Contribution and review guidelines](CONTRIBUTING.md)
