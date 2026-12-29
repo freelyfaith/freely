@@ -199,7 +199,7 @@ A custom experimental compilation may be available for research, visibly designa
 
 ## 5. Technical architecture
 
-The architecture separates source ingestion, evidence and candidate generation, verification, human governance, compilation, and reader delivery. Start as a modest offline-first system, not a sprawling distributed service.
+The architecture separates source ingestion, evidence and candidate generation, verification, human governance, compilation, and reader delivery. Start as a modest offline-first system, not a sprawling distributed service. The diagrams can be opened at full size; in the website, wide views also scroll horizontally.
 
 **Evidence foundation**
 

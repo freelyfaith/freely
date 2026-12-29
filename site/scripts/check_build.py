@@ -110,6 +110,13 @@ def main():
         nodes = {n for e in edges for n in e.split("->")}
         rendered_nodes = [g for g in diagram.findall(".//s:g", ns) if "node" in g.get("class", "").split()]
         require(len(rendered_nodes) == len(nodes), f"Architecture nodes missing: {name}")
+        rendered_edges = []
+        for element in diagram.iter():
+            if element.get("data-edge") == "true":
+                match = re.search(r"-L_([A-Z])_([A-Z])_\d+$", element.get("id", ""))
+                require(match is not None, f"Unrecognized rendered edge: {name}")
+                rendered_edges.append(f"{match[1]}->{match[2]}")
+        require(set(rendered_edges) == edges and len(rendered_edges) == len(edges), f"Rendered architecture relationships changed: {name}")
 
     pages = {p: Page(p) for p in ROOT.rglob("*.html")}
     home = pages[home_path]

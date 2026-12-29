@@ -38,3 +38,4 @@ enableRobotsTXT = true
 [[module.mounts]]
   source = "../rfd/diagrams"
   target = "static/rfd/diagrams"
+  files = ["*.svg"]
