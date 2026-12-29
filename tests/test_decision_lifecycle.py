@@ -62,7 +62,7 @@ class LifecycleTests(unittest.TestCase):
         scope = self.l.confirm_scope("D@1", ["g1"], [], ["unrelated"], "source-reviewer")
         with self.assertRaisesRegex(Refusal, "unresolved_scope"):
             self.l.preview_impact("D@1", scope, self.l.head)
-        scope = self.l.confirm_scope("D@1", ["g1"], ["unrelated"], [], "source-reviewer")
+        scope = self.l.confirm_scope("D@1", ["g1"], ["unrelated"], [], "source-reviewer", replaces=scope)
         plan = self.l.preview_impact("D@1", scope, self.l.head)
         m = self.l.confirm_materiality(digest(plan), "source-reviewer")
         with self.assertRaisesRegex(Refusal, "unauthorized"):
@@ -170,7 +170,8 @@ class LifecycleTests(unittest.TestCase):
             self.l.compile_candidate(h, "P", self.s, ["P:g1", "P:unrelated"], [first], "release-custodian")
         with self.assertRaisesRegex(Refusal, "unauthorized"):
             self.l.compile_candidate(h, "P", self.s, ["P:g1"], [first], "agent", "partial fixture")
-        self.assertTrue(self.l.compile_candidate(h, "P", self.s, ["P:g1"], [first], "release-custodian", "explicitly partial fixture"))
+        partial = self.l.authorize_partial(h, "P", self.s, ["P:g1"], "steward", "explicitly partial fixture")
+        self.assertTrue(self.l.compile_candidate(h, "P", self.s, ["P:g1"], [first], "release-custodian", partial_scope=partial))
 
     def test_T09_incomplete_source_coverage_and_unindexed_impact_block(self):
         from prototype.decision_lifecycle import Ledger, fixture_grants
@@ -200,7 +201,7 @@ class LifecycleTests(unittest.TestCase):
             self.l.compile_candidate(h1, "P", self.s, declared, [old, unchanged], "release-custodian")
         with self.assertRaisesRegex(Refusal, "stale_rendering_binding"):
             self.l.compile_candidate(h2, "P", self.s, declared, [old, unchanged], "release-custodian")
-        replacement = self.l.qualify("P:g1", "fixture-B", "rendering-reviewer", h2)
+        replacement = self.l.qualify("P:g1", "fixture-B", "rendering-reviewer", h2, prior=old)
         current = self.l.compile_candidate(h2, "P", self.s, declared, [replacement, unchanged], "release-custodian")
         self.assertNotEqual(current, manifest)
         self.assertEqual(self.l.replay(manifest), frozen)
@@ -210,7 +211,7 @@ class LifecycleTests(unittest.TestCase):
         current = self.base()
         q = self.l.request("q1", "D@1", "hypothetical question", "agent")
         with self.assertRaisesRegex(Refusal, "duplicate"):
-            self.l.request("q2", "D@1", "duplicate inquiry", "agent")
+            self.l.request("q2", "D@1", "hypothetical question", "agent")
         self.l.consider(q, "steward", "declined", "fixture insufficient")
         self.assertEqual(self.l.head, current)
         self.assertEqual(self.l.resolve(current, "P", self.s, "g1"), ("D@1",))

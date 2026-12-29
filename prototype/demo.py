@@ -14,6 +14,7 @@ def main():
     ledger.propose(Proposal("name@2", "P", source, "name", "NAME-B", "synthetic bounded change", "name@1"))
     scope = ledger.confirm_scope("name@2", ids[:990], ids[990:], [], "source-reviewer")
     plan = ledger.preview_impact("name@2", scope, ledger.head)
+    report = ledger.impact_report(digest(plan))
     impacted = dict(plan.affected)
     tier_name = {1: "mechanical", 2: "targeted", 3: "full"}
     print(json.dumps({
@@ -21,15 +22,16 @@ def main():
         "source": source,
         "governance": ledger.head,
         "plan": digest(plan),
-        "candidate_occurrences": len(ids),
-        "affected_occurrences": len(plan.delta),
-        "excluded_occurrences": len(ids[990:]),
-        "affected_renderings": len(impacted),
+        "candidate_occurrences": len(report["included_occurrences"]) + len(report["excluded_occurrences"]) + len(report["unresolved_occurrences"]),
+        "affected_occurrences": len(report["affected_occurrences"]),
+        "excluded_occurrences": len(report["excluded_occurrences"]),
+        "affected_renderings": len(report["affected_artifacts"]),
         "unaffected_primary_renderings": sum(a.profile == "P" and a.id not in impacted for a in ledger.artifacts.values()),
         "unaffected_other_profile_artifacts": sum(a.profile == "Q" and a.id not in impacted for a in ledger.artifacts.values()),
         "minimum_tier_counts": {tier_name[tier]: sum(v == tier for v in impacted.values()) for tier in (1, 2, 3)},
         "reviewer_minutes": None,
         "note": "Unknown until actual reviewer capacity/measurements; no scholarly review, no corpus counts, no real decision adoption.",
+        "impact_report": report,
     }, indent=2, sort_keys=True))
 
 

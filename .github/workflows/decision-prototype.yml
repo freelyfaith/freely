@@ -2,9 +2,9 @@ name: Synthetic decision lifecycle rehearsal
 on:
   push:
     branches: [main]
-    paths: ['prototype/**', 'tests/**', '.github/workflows/decision-prototype.yml']
+    paths: ['prototype/**', 'tests/**', 'rfd/0001-*.md', 'rfd/0002-*.md', '.github/workflows/decision-prototype.yml']
   pull_request:
-    paths: ['prototype/**', 'tests/**', '.github/workflows/decision-prototype.yml']
+    paths: ['prototype/**', 'tests/**', 'rfd/0001-*.md', 'rfd/0002-*.md', '.github/workflows/decision-prototype.yml']
   workflow_dispatch:
 permissions:
   contents: read
