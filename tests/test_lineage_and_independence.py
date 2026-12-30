@@ -778,6 +778,7 @@ class CompilerTests(Base):
         forged = replace(l._reviews[base], reviewer="steward", prior=base)
         ref = digest(forged)
         l._reviews[ref], l._review_heads["P:g1"] = forged, ref
+        l._review_cuts[ref] = l._review_cuts[base]  # recorded where qualify would have
         successor(l, "D@2", "A", "D@1")
         carried = review(l, "P:g1", tier=MECHANICAL)
         self.refused(l, "independent_rendering_review_required", self.release, l,

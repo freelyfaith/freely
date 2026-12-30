@@ -52,14 +52,39 @@ which snapshot it was made at, looked only at decisions still in force, and
 trusted evidence records it never compared with their own digests. RFD 0002 §8.1
 now states the checks. Implementation choices:
 
-- A review's exclusions are the union of its snapshot's history and every
-  adoption recorded before its position. The union is deliberately conservative.
+- A review's exclusions are taken from its snapshot's history. Its position is
+  confined between the adoptions before and after that snapshot.
 - The lower-tier check counts recorded changes only, so it is a lower bound on
   what qualification required.
 - Validation order is size, UTF-8 and depth, JSON syntax, numbers (including any
   a repeated key discards), then canonical spelling.
 - Partial releases report `recorded_not_verified` for `partial.index` and
   `partial.omitted`. It is an addition to replay output, also for earlier formats.
+
+## A third review: one history validator
+
+Separate checks for separate forgeries left gaps between them: a repeated
+`adopted` entry, a log ordered differently from the chain, a decision in force
+with no adoption, and plan and materiality fields nobody compared. Compilation
+and replay now run one validator that states the invariants of a genuine history
+(RFD 0002 §8.1). Choices:
+
+- Adoptions that changed what governs a released occurrence are re-checked,
+  including removals, and so are withdrawals.
+- A withdrawal's independence is checked at the first log entry for that actor,
+  decision and kind. The log records an entry once, so this can only be earlier,
+  and therefore never stricter, than the live check.
+- Format 2a has no adoptions to order, so it gets the log rules and the checks
+  its governed sets support.
+- The log is indexed once, so re-checking adjudications no longer reads it again
+  for each entry.
+
+## Open for the owner
+
+- Replay accepts a format-3 release whose reviewer or custodian holds no grant in
+  the profile record the manifest commits to. The record is committed but replay
+  does not evaluate it. Comparing them would refuse such a bundle; it would not
+  establish that the grant was legitimately given.
 
 ## Alternatives considered
 
@@ -79,14 +104,16 @@ now states the checks. Implementation choices:
   authorizing steward's.
 - A partial authorization's omitted artifact IDs and dependency index are
   committed but cannot be recomputed; replay says so.
-- A review's recorded position is fixed only relative to the recorded adoptions.
+- A consistent fabricated history is undetectable without authentication.
   Someone who rewrites the bundle and its trusted manifest ID can move a review
-  to an earlier snapshot and position that would also have been a genuine
-  history. Signatures or an authenticated log are needed to exclude that.
+  to an earlier snapshot and position that would also have been genuine, rename a
+  participant, or leave out an act no other record requires. Signatures or an
+  authenticated log are needed to exclude that.
 - A block raised and lifted between a review and its predecessor leaves no
   finding in the bundle, so replay cannot see that it required a full review.
-- Participation in proposals that were never adopted, and block, retention and
-  reopening acts, are recorded in the log but not provable from another record.
+- Participation in proposals that were never adopted, and retention, reopening
+  and block acts other than a withdrawal, are recorded in the log but not
+  compared with another record. Their independence is not re-checked.
 - Formats 1 and 2a record no materiality, so their review tiers are not compared
   with it. A format 2a predecessor review's governed set is recorded, not derived.
 - Format 1 and 2a releases keep what they lack: format 1 records no participation

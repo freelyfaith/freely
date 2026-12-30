@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
+from bisect import bisect_right
 import json
 
 
@@ -288,6 +289,368 @@ def _rendering_reasons(proposals, participation, governed, actor):
 def _classification(scope, occurrence):
     return next(kind for kind in ("included", "excluded", "unresolved")
                 if occurrence in getattr(scope, kind))
+
+
+def _require(condition):
+    if not condition:
+        raise Refusal("invalid_historical_independence")
+
+
+# --- history validator (RFD 0002 §8.1) -----------------------------------------
+# Compile and replay accept frozen evidence only if a ledger could have written
+# it, and only then ask whether each judgment in it was independent. Invariants:
+#
+# Log: no entry twice; a proposal is authored, by its author, before anything
+#   else is recorded about it; kinds are known; a proposal is adopted once;
+#   distinctions are recorded both ways between different values of one rule that
+#   are not revisions of one another; adjudications and distinctions were
+#   independent where they stand.
+# Chain: it starts empty; adoption activates only its own proposal and removes at
+#   most what that supersedes; no other transition activates anything.
+# Adoption: its plan was made on the predecessor for exactly this successor; its
+#   materiality covers what the plan affects, at no lower tier; its 'adopted'
+#   entry is at its recorded position, positions rise along the chain, and every
+#   'adopted' entry belongs to one.
+# Withdrawal (it changes what governs): where it moved a released artifact, its
+#   steward and reviewer were independent at the position of their log entries.
+# Review: its position follows every adoption up to its snapshot and precedes
+#   every later one; its binding is the one at that snapshot; it follows its
+#   predecessor; and where a plan found none selected, none precedes it.
+
+
+class _History:
+    """A validated participation log, indexed so that every later question is cheap."""
+
+    def __init__(self, entries, proposals, refusal_code):
+        self.proposals = proposals
+        self.log = [tuple(entry) for entry in entries]
+        self.position = {}  # entry -> where it is
+        self.first = {}     # (ref, kind) -> where that first happened
+        self.authored = {}
+        self.acts = {}      # (actor, rule key, kind) -> [(position, ref)]
+        self.split = {}     # pair of refs -> where they were distinguished
+        for ref in sorted(proposals):
+            _require(proposals[ref]["ref"] == ref)
+        for at, entry in enumerate(self.log):
+            ref, actor, kind, other = entry
+            _require(entry not in self.position and kind in PARTICIPATION_KINDS)
+            if kind == "authored":
+                _require(proposals[ref]["author"] == actor)  # once: no entry repeats
+                self.authored[ref] = at
+            _require(ref in self.authored
+                     and (other in self.authored if kind == "distinguished" else other == ""))
+            _require(kind != "adopted" or (ref, kind) not in self.first)
+            self.position[entry] = at
+            self.first.setdefault((ref, kind), at)
+            self.acts.setdefault((actor, _key(proposals[ref]), kind), []).append((at, ref))
+            if kind == "distinguished":
+                self.split.setdefault(frozenset((ref, other)), at)
+        for at, (ref, actor, kind, other) in enumerate(self.log):
+            if kind == "adjudicated":
+                reasons = self.disqualified(actor, "adjudication", (ref,), at)
+            elif kind == "distinguished":
+                p, q = proposals[ref], proposals[other]
+                values = {_restated(p["value"]), _restated(q["value"])}
+                _require((other, actor, kind, ref) in self.position and _key(p) == _key(q)
+                         and len(values) == 2 and other not in self.ancestors(ref, at)
+                         and ref not in self.ancestors(other, at))
+                reasons = any(
+                    _restated(proposals[x]["value"]) in values
+                    for barred in INDEPENDENCE["distinctness"]
+                    for when, x in self.acts.get((actor, _key(p), barred), ()) if when < at)
+            else:
+                continue
+            if reasons:
+                raise Refusal(refusal_code)
+
+    def before(self, ref, actor, kind, cut):
+        return self.position.get((ref, actor, kind, ""), cut) < cut
+
+    def happened(self, ref, kind, cut):
+        return self.first.get((ref, kind), cut) < cut
+
+    def ancestors(self, ref, cut):
+        seen, parent = set(), self.proposals[ref]["supersedes"]
+        while (parent and self.authored.get(parent, cut) < cut and parent != ref and parent not in seen
+               and _key(self.proposals[parent]) == _key(self.proposals[ref])):
+            seen.add(parent)
+            parent = self.proposals[parent]["supersedes"]
+        return seen
+
+    def disqualified(self, actor, requirement, refs, cut):
+        """Whether `actor` took a barring part, before `cut`, in the lineage of any of `refs`."""
+        for ref in refs:
+            _require(self.authored.get(ref, cut) < cut)
+            key = _key(self.proposals[ref])
+            for kind in INDEPENDENCE[requirement]:
+                for at, x in self.acts.get((actor, key, kind), ()):
+                    if at >= cut:
+                        break
+                    # Everything on one rule key applies unless distinguished from it.
+                    if (x == ref or self.split.get(frozenset((x, ref)), cut) >= cut
+                            or x in self.ancestors(ref, cut) or ref in self.ancestors(x, cut)):
+                        return True
+        return False
+
+
+def _chain(ancestry, head):
+    """The history from `head`. Each link answers to its digest, so it cannot loop."""
+    chain = {}
+    while head is not None:
+        _require(digest(ancestry[head]) == head)
+        chain[head] = ancestry[head]
+        head = chain[head]["predecessor"]
+    return chain
+
+
+def _governing(evidence, snap, artifact):
+    """The decisions of one snapshot that govern any of the artifact's occurrences."""
+    found, occurrences = {}, set(artifact["occurrences"])
+    for ref, sid in snap["active"]:
+        scope, p = evidence["scopes"][sid], evidence["proposals"][ref]
+        if ((p["profile"], p["source"]) == (artifact["profile"], artifact["source"])
+                and occurrences.intersection(scope["included"])):
+            found[ref] = sid
+    return found
+
+
+def _resolved(evidence, snap, artifact):
+    """occurrence -> rule -> (ref, scope) under one snapshot, indexed once."""
+    wanted = set(artifact["occurrences"])
+    governed = {}
+    for ref, sid in _governing(evidence, snap, artifact).items():
+        rule = evidence["proposals"][ref]["rule"]
+        for o in wanted.intersection(evidence["scopes"][sid]["included"]):
+            governed.setdefault(o, {})[rule] = (ref, sid)
+    return governed
+
+
+def _binding_at(evidence, snap, artifact):
+    governed, digests = _resolved(evidence, snap, artifact), {}
+    occurrences = []
+    for o in sorted(artifact["occurrences"]):
+        refs = []
+        for _, (ref, sid) in sorted(governed.get(o, {}).items()):
+            if ref not in digests:
+                digests[ref] = digest(evidence["proposals"][ref])
+            refs.append((ref, digests[ref], sid))
+        occurrences.append([o, refs])
+    return digest({"artifact": digest(artifact), "source_digest": snap["source_digest"],
+                   "occurrences": occurrences})
+
+
+def _check_transition(before, snap, record, proposals):
+    """Refuse a snapshot no single ledger act could have produced from `before`."""
+    disposition = snap["disposition"]
+    _require(len(disposition) == 5 and snap["source_digest"] == before["source_digest"])
+    kind, subject = disposition[0], disposition[1]
+    old, new = dict(before["active"]), dict(snap["active"])
+    _require(len(new) == len(snap["active"]))
+    added = {ref for ref, sid in new.items() if old.get(ref) != sid}
+    removed = {ref for ref, sid in old.items() if new.get(ref) != sid}
+    blockers, held = list(snap["blockers"]), list(before["blockers"])
+    if kind == "adopt":
+        plan = record["plan"]
+        ref = plan["proposal"]
+        parent = proposals[ref]["supersedes"]
+        _require(added == {ref} and ref not in old and removed <= {parent} and parent not in new
+                 and blockers == held)
+        _require(plan["base"] == snap["predecessor"] and plan["scope"] == new[ref]
+                 and plan["proposal_digest"] == digest(proposals[ref])
+                 and digest(plan["successor"]) == digest({**snap, "disposition": []}))
+    elif kind == "block":
+        _require(not added and not removed and subject not in held and blockers == sorted([*held, subject]))
+    elif kind in ("retained", "resolved_by_successor"):
+        _require(not added and not removed and subject in held
+                 and blockers == [f for f in held if f != subject])
+    else:
+        _require(kind == "withdrawn" and not added and len(removed) == 1
+                 and subject in held and blockers == held)
+
+
+def _check_materiality(record, plan_digest):
+    plan, judgment = record["plan"], record["materiality"]
+    affected, tiers = dict(plan["affected"]), dict(judgment["tiers"])
+    _require(judgment["plan"] == plan_digest and tiers.keys() == affected.keys()
+             and all(tiers[a] >= tier for a, tier in affected.items())
+             and [a for a, _ in plan["prior_reviews"]] == [a for a, _ in plan["affected"]])
+
+
+def _check_independence(evidence, head, artifacts, review_ids, review_code, decision_code):
+    """Refuse unless the evidence is a genuine history and its judgments were independent.
+
+    Covers the recorded participation, each counted review and the predecessors
+    it relies on, then every adoption that changed what governs a released artifact.
+    """
+    proposals, adoptions = evidence["proposals"], evidence["adoptions"]
+    chain = _chain(evidence["ancestry"], head)
+    for sid in sorted(evidence["scopes"]):
+        _require(digest(evidence["scopes"][sid]) == sid)
+    for snap in chain.values():
+        for ref, sid in snap["active"]:
+            scope = evidence["scopes"][sid]
+            _require(scope["proposal"] == ref and digest(proposals[ref]) == scope["proposal_digest"])
+    history = _History(evidence["log"], proposals, decision_code)
+
+    order = list(reversed(chain))  # genesis first
+    depth = {h: n for n, h in enumerate(order)}
+    root = chain[order[0]]
+    _require(not root["active"] and not root["blockers"] and not root["disposition"])
+    adopting, positions = {}, []  # proposal -> its snapshot; cuts in chain order
+    for h in order[1:]:
+        snap = chain[h]
+        record = adoptions[h] if list(snap["disposition"][:1]) == ["adopt"] else None
+        _check_transition(chain[snap["predecessor"]], snap, record, proposals)
+        if record is None:
+            continue
+        _require(digest(record["plan"]) == snap["disposition"][1]
+                 and digest(record["materiality"]) == snap["disposition"][2])
+        _check_materiality(record, snap["disposition"][1])
+        ref, cut = record["plan"]["proposal"], record["cut"]
+        _require(ref not in adopting and (not positions or cut > positions[-1][1])
+                 and history.position.get((ref, snap["disposition"][3], "adopted", "")) == cut)
+        adopting[ref] = h
+        positions.append((depth[h], cut))
+    _require(sum(kind == "adopted" for _, _, kind, _ in history.log) == len(adopting))
+
+    reviews, cuts = evidence["reviews"], evidence["cuts"]
+    by_artifact = {}
+    for ref, review in reviews.items():
+        by_artifact.setdefault(review["artifact"], []).append(review)
+    for h in adopting.values():
+        for artifact, selected in adoptions[h]["plan"]["prior_reviews"]:
+            # A named review cannot descend from this adoption: it would have to
+            # contain the digest of the plan that names it.
+            if selected is None:  # nothing had been reviewed when this was planned
+                _require(all(depth[r["snapshot"]] >= depth[h] for r in by_artifact.get(artifact, ())))
+
+    depths = [d for d, _ in positions]
+    for ref in review_ids:
+        while ref is not None:
+            review = reviews[ref]
+            _require(digest(review) == ref and review["disposition"] == "approved")
+            artifact = artifacts[review["artifact"]]
+            cut, at = cuts[ref], depth[review["snapshot"]]
+            later = bisect_right(depths, at)  # adoptions up to the snapshot, then after it
+            _require(0 <= cut <= len(history.log)
+                     and (later == 0 or positions[later - 1][1] < cut)
+                     and (later == len(positions) or positions[later][1] >= cut)
+                     and review["binding"] == _binding_at(evidence, chain[review["snapshot"]], artifact))
+            past = set()
+            for h in order[:at + 1]:
+                past.update(_governing(evidence, chain[h], artifact))
+            if history.disqualified(review["reviewer"], "rendering_approval", sorted(past), cut):
+                raise Refusal(review_code)
+            prior = review["prior"] if review["tier"] < FULL else None
+            if prior is not None:
+                _require(cuts[prior] <= cut and depth[reviews[prior]["snapshot"]] <= at)
+            ref = prior
+
+    released = {}
+    for artifact in artifacts.values():
+        released.setdefault((artifact["profile"], artifact["source"]), set()).update(artifact["occurrences"])
+
+    def released_by(ref, sid):
+        where = released.get((proposals[ref]["profile"], proposals[ref]["source"]), set())
+        return where.intersection(evidence["scopes"][sid]["included"])
+
+    for h in order[1:]:
+        snap = chain[h]
+        kind, _, steward, reviewer, _ = snap["disposition"]
+        if kind != "withdrawn":
+            continue
+        ref, sid = (set(dict(chain[snap["predecessor"]]["active"]).items())
+                    - set(dict(snap["active"]).items())).pop()
+        if not released_by(ref, sid):
+            continue
+        _require(steward != reviewer)
+        for actor, kind, requirement in ((steward, "block_disposed", "block_disposition"),
+                                         (reviewer, "block_reviewed", "block_review")):
+            where = history.position.get((ref, actor, kind, ""))
+            _require(where is not None)
+            # An entry recorded once stands no later than this act: never stricter than live.
+            if history.disqualified(actor, requirement, (ref,), where):
+                raise Refusal(decision_code)
+
+    changed = []
+    for ref, h in adopting.items():
+        record, snap = adoptions[h], chain[h]
+        cut, sid = record["cut"], record["plan"]["scope"]
+        for reviewer, kind in ((evidence["scopes"][sid]["reviewer"], "scoped"),
+                               (record["materiality"]["reviewer"], "assessed")):
+            _require(history.before(ref, reviewer, kind, cut)
+                     or history.before(ref, reviewer, "adjudicated", cut))
+        before = dict(chain[snap["predecessor"]]["active"])
+        moved = set(before.items()) ^ set(dict(snap["active"]).items())
+        if any(released_by(r, s) for r, s in moved):
+            changed.append(ref)
+    for ref in sorted(changed):
+        h = adopting[ref]
+        record, steward, materiality_id = (adoptions[h], chain[h]["disposition"][3],
+                                           chain[h]["disposition"][2])
+        cut, sid = record["cut"], record["plan"]["scope"]
+        if history.disqualified(steward, "adoption", (ref,), cut):
+            raise Refusal(decision_code)
+        for record_id, reviewer in ((sid, evidence["scopes"][sid]["reviewer"]),
+                                    (materiality_id, record["materiality"]["reviewer"])):
+            if record_id in record["adjudications"]:
+                adjudicator, when = record["adjudications"][record_id]
+                # Appended at that position, or already there from an earlier act.
+                _require(0 <= when <= cut and history.before(ref, adjudicator, "adjudicated", when + 1))
+                if history.disqualified(adjudicator, "adjudication", (ref,), when):
+                    raise Refusal(decision_code)
+            elif history.disqualified(reviewer, "source_confirmation", (ref,), cut):
+                raise Refusal(decision_code)
+
+
+def _valid_review_tiers(evidence, artifacts, counted):
+    """A review below full claims no less than the one change since its predecessor requires.
+
+    Recorded transitions only: a block raised and lifted in between leaves no
+    finding in the bundle, so this is a lower bound on what qualification required.
+    """
+    proposals = evidence["proposals"]
+    for ref in counted:
+        while True:
+            review = evidence["reviews"][ref]
+            if review["tier"] >= FULL:
+                break
+            ref = review["prior"]
+            artifact = artifacts[review["artifact"]]
+            since, h, required = evidence["reviews"][ref]["snapshot"], review["snapshot"], []
+            while h != since:
+                if h is None:
+                    return False
+                snap = evidence["ancestry"][h]
+                before = snap["predecessor"]
+                if before is None:
+                    return False
+                old = _resolved(evidence, evidence["ancestry"][before], artifact)
+                new = _resolved(evidence, snap, artifact)
+                if list(snap["disposition"][:1]) == ["adopt"]:
+                    tiers = dict(evidence["adoptions"][h]["materiality"]["tiers"])
+                    # What the changed rules themselves demand, whatever was recorded.
+                    least = 0
+                    for o in artifact["occurrences"]:
+                        was, now = old.get(o, {}), new.get(o, {})
+                        if was == now:
+                            continue
+                        if was.keys() != now.keys():
+                            least = FULL
+                        else:
+                            values = [{rule: proposals[r]["value"] for rule, (r, _) in side.items()}
+                                      for side in (was, now)]
+                            least = max(least, TARGETED if values[0] != values[1] else MECHANICAL)
+                    if artifact["id"] in tiers:
+                        required.append(max(tiers[artifact["id"]], least))
+                    elif least:
+                        return False
+                elif old != new:
+                    required.append(FULL)
+                h = before
+            if len(required) != 1 or review["tier"] < required[0]:
+                return False
+    return True
 
 
 class Ledger:
@@ -1246,207 +1609,6 @@ class Ledger:
         return replay_frozen(self.export_release(manifest_id), manifest_id)
 
 
-def _require(condition):
-    if not condition:
-        raise Refusal("invalid_historical_independence")
-
-
-def _known(proposals, log):
-    return {r: proposals[r] for r, _, kind, _ in log if kind == "authored"}
-
-
-def _check_log(log, proposals, refusal_code):
-    """Refuse a log that could not have been written, or an act in it that was not independent.
-
-    Each adjudication and distinctness determination is checked again where it
-    stands, because both decide whose participation still counts.
-    """
-    for ref in sorted(proposals):
-        _require(proposals[ref]["ref"] == ref)
-    authored = set()
-    for ref, actor, kind, other in log:
-        if kind == "authored":
-            _require(ref not in authored and proposals[ref]["author"] == actor)
-            authored.add(ref)
-        _require(kind in PARTICIPATION_KINDS and ref in authored
-                 and (other in authored if kind == "distinguished" else other == ""))
-    for position, (ref, actor, kind, other) in enumerate(log):
-        if kind not in ("adjudicated", "distinguished"):
-            continue
-        before = log[:position]
-        known = _known(proposals, before)
-        if kind == "adjudicated":
-            reasons = independence(actor, "adjudication", _family(known, before, ref), before)
-        else:
-            p, q = known[ref], known[other]
-            _require(_key(p) == _key(q) and _restated(p["value"]) != _restated(q["value"])
-                     and other not in _ancestors(known, ref) and ref not in _ancestors(known, other))
-            reasons = independence(actor, "distinctness",
-                                   _equivalents(known, ref) | _equivalents(known, other), before)
-        if reasons:
-            raise Refusal(refusal_code)
-
-
-def _chain(ancestry, head):
-    """The history from `head`. Each link answers to its digest, so it cannot loop."""
-    chain = {}
-    while head is not None:
-        _require(digest(ancestry[head]) == head)
-        chain[head] = ancestry[head]
-        head = chain[head]["predecessor"]
-    return chain
-
-
-def _governing(evidence, snap, artifact):
-    """The decisions of one snapshot that govern any of the artifact's occurrences."""
-    found = {}
-    for ref, sid in snap["active"]:
-        scope, p = evidence["scopes"][sid], evidence["proposals"][ref]
-        if ((p["profile"], p["source"]) == (artifact["profile"], artifact["source"])
-                and set(artifact["occurrences"]).intersection(scope["included"])):
-            found[ref] = sid
-    return found
-
-
-def _binding_at(evidence, snap, artifact):
-    wanted = set(artifact["occurrences"])
-    governed = {}  # occurrence -> rule -> reference, indexed once
-    for ref, sid in _governing(evidence, snap, artifact).items():
-        p = evidence["proposals"][ref]
-        entry = (ref, digest(p), sid)
-        for o in wanted.intersection(evidence["scopes"][sid]["included"]):
-            governed.setdefault(o, {})[p["rule"]] = entry
-    occurrences = [[o, [refs[rule] for rule in sorted(refs)]]
-                   for o in sorted(artifact["occurrences"]) for refs in (governed.get(o, {}),)]
-    return digest({"artifact": digest(artifact), "source_digest": snap["source_digest"],
-                   "occurrences": occurrences})
-
-
-def _check_independence(evidence, head, artifacts, review_ids, review_code, decision_code):
-    """Refuse unless every counted judgment under this release was independent.
-
-    Covers the recorded participation, each counted review and the predecessors
-    it relies on, then every adoption and the judgments behind what governs now.
-    """
-    log = [tuple(entry) for entry in evidence["log"]]
-    proposals = evidence["proposals"]
-    chain = _chain(evidence["ancestry"], head)
-    adopting = {}  # proposal -> the snapshot that made it effective
-    for h, snap in chain.items():
-        if list(snap["disposition"][:1]) == ["adopt"]:
-            record = evidence["adoptions"][h]
-            _require(digest(record["plan"]) == snap["disposition"][1]
-                     and digest(record["materiality"]) == snap["disposition"][2]
-                     and record["materiality"]["plan"] == snap["disposition"][1])
-            adopting[record["plan"]["proposal"]] = h
-    for sid in sorted(evidence["scopes"]):
-        _require(digest(evidence["scopes"][sid]) == sid)
-    for snap in chain.values():
-        for ref, sid in snap["active"]:
-            scope = evidence["scopes"][sid]
-            _require(scope["proposal"] == ref and digest(proposals[ref]) == scope["proposal_digest"])
-    _check_log(log, proposals, decision_code)
-
-    def seen(cut):
-        _require(0 <= cut <= len(log))
-        prefix = log[:cut]
-        return prefix, _known(proposals, prefix)
-
-    def steward_of(ref):
-        return chain[adopting[ref]]["disposition"][3]
-
-    for ref in review_ids:
-        while ref is not None:
-            review = evidence["reviews"][ref]
-            _require(digest(review) == ref and review["disposition"] == "approved")
-            artifact = artifacts[review["artifact"]]
-            cut = evidence["cuts"][ref]
-            prefix, known = seen(cut)
-            history = _chain(chain, review["snapshot"])
-            # A review made at a snapshot comes after everything that snapshot adopted.
-            required = set(_governing(evidence, chain[review["snapshot"]], artifact))
-            required.update(r for r, h in adopting.items() if h in history)
-            _require(all((d, steward_of(d), "adopted", "") in prefix for d in required))
-            # The snapshot named by the review never narrows what its position shows.
-            past = set()
-            for h, snap in chain.items():
-                if h in history or (h in evidence["adoptions"] and evidence["adoptions"][h]["cut"] < cut):
-                    past.update(_governing(evidence, snap, artifact))
-            if _rendering_reasons(known, prefix, past, review["reviewer"]):
-                raise Refusal(review_code)
-            _require(review["binding"] == _binding_at(evidence, chain[review["snapshot"]], artifact))
-            ref = review["prior"] if review["tier"] < FULL else None
-
-    for ref, h in adopting.items():
-        record = evidence["adoptions"][h]
-        sid = record["plan"]["scope"]
-        _require(dict(chain[h]["active"]).get(ref) == sid)
-        prefix, _ = seen(record["cut"])
-        _require((ref, proposals[ref]["author"], "authored", "") in prefix
-                 and (ref, steward_of(ref), "adopted", "") in log[record["cut"]:])
-        for reviewer, kind in ((evidence["scopes"][sid]["reviewer"], "scoped"),
-                               (record["materiality"]["reviewer"], "assessed")):
-            _require((ref, reviewer, kind, "") in prefix or (ref, reviewer, "adjudicated", "") in prefix)
-
-    release = next(iter(chain.values()))
-    decisions = {}
-    for artifact in artifacts.values():
-        decisions.update(_governing(evidence, release, artifact))
-    for ref, sid in sorted(decisions.items()):
-        snap = chain[adopting[ref]]
-        record = evidence["adoptions"][adopting[ref]]
-        _require(record["plan"]["scope"] == sid)
-        steward, materiality_id = snap["disposition"][3], snap["disposition"][2]
-        judgments = ((sid, evidence["scopes"][sid]["reviewer"]),
-                     (materiality_id, record["materiality"]["reviewer"]))
-        prefix, known = seen(record["cut"])
-        family = _family(known, prefix, ref)
-        if independence(steward, "adoption", family, prefix):
-            raise Refusal(decision_code)
-        for record_id, reviewer in judgments:
-            if record_id in record["adjudications"]:
-                adjudicator, cut = record["adjudications"][record_id]
-                before, then = seen(cut)
-                # Appended at that position, or already there from an earlier act.
-                _require((ref, adjudicator, "adjudicated", "") in log[:cut + 1])
-                if independence(adjudicator, "adjudication", _family(then, before, ref), before):
-                    raise Refusal(decision_code)
-            elif independence(reviewer, "source_confirmation", family, prefix):
-                raise Refusal(decision_code)
-
-
-def _valid_review_tiers(evidence, artifacts, counted):
-    """A review below full claims no less than the one adoption since its predecessor requires.
-
-    Recorded transitions only: a block raised and lifted in between leaves no
-    finding in the bundle, so this is a lower bound on what qualification required.
-    """
-    for ref in counted:
-        while True:
-            review = evidence["reviews"][ref]
-            if review["tier"] >= FULL:
-                break
-            ref = review["prior"]
-            artifact = artifacts[review["artifact"]]
-            since, h, required = evidence["reviews"][ref]["snapshot"], review["snapshot"], []
-            while h != since:
-                if h is None:
-                    return False
-                snap = evidence["ancestry"][h]
-                before = snap["predecessor"]
-                if list(snap["disposition"][:1]) == ["adopt"]:
-                    tiers = dict(evidence["adoptions"][h]["materiality"]["tiers"])
-                    if artifact["id"] in tiers:
-                        required.append(tiers[artifact["id"]])
-                elif before is None or (_governing(evidence, snap, artifact)
-                                        != _governing(evidence, evidence["ancestry"][before], artifact)):
-                    required.append(FULL)
-                h = before
-            if len(required) != 1 or review["tier"] < required[0]:
-                return False
-    return True
-
-
 # --- release closure, profiles and formats (RFD 0002 §8.1) ---------------------
 # Format 1 has no participation evidence; 2a and 2 commit it but not the profile
 # list; 3 commits both. Earlier formats are reconstructed, never upgraded. Every
@@ -1738,26 +1900,34 @@ def _check_evidence_closure(e, m, release_format):
 def _check_rendering_independence(evidence, review_ids, artifacts, release, code):
     """Format 2a recorded what governed each review and nothing about adoptions.
 
-    What governs in the release snapshot also governed every counted review, so
-    each recorded set must hold it.
+    Its log must still show each recorded decision scoped and adopted before the
+    review, and what governs in the release snapshot governed every counted one.
     """
-    log = [tuple(entry) for entry in evidence["log"]]
-    _check_log(log, evidence["proposals"], code)
+    history = _History(evidence["log"], evidence["proposals"], code)
     counted = set(review_ids)
     for ref in review_ids:
         while ref is not None:
             review = evidence["reviews"][ref]
             _require(digest(review) == ref and review["disposition"] == "approved")
             cut = evidence["cuts"][ref]
-            _require(cut <= len(log))
-            prefix = log[:cut]
+            _require(cut <= len(history.log))
             governed = evidence["governed"][ref]
+            for decision in governed:
+                _require(history.happened(decision, "adopted", cut)
+                         and (history.happened(decision, "scoped", cut)
+                              or history.happened(decision, "adjudicated", cut)))
             if ref in counted:
-                _require(set(_governing(release, release["snapshot"], artifacts[review["artifact"]]))
-                         <= set(governed))
-            if _rendering_reasons(_known(evidence["proposals"], prefix), prefix, governed, review["reviewer"]):
+                current = _governing(release, release["snapshot"], artifacts[review["artifact"]])
+                _require(set(current) <= set(governed))
+                for decision, sid in current.items():
+                    _require(history.before(decision, release["scopes"][sid]["reviewer"], "scoped", cut)
+                             or history.happened(decision, "adjudicated", cut))
+            if history.disqualified(review["reviewer"], "rendering_approval", governed, cut):
                 raise Refusal(code)
-            ref = review["prior"] if review["tier"] < FULL else None
+            prior = review["prior"] if review["tier"] < FULL else None
+            if prior is not None:
+                _require(evidence["cuts"][prior] <= cut)
+            ref = prior
 
 
 def _assurance(release_format, expected_manifest, b):

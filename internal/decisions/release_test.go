@@ -224,6 +224,7 @@ func TestCompilerChecksThePredecessorALowerTierReliesOn(t *testing.T) {
 	forged := l.reviews[refs["P:ab"]]
 	forged.Reviewer, forged.Prior = "steward", ptr(refs["P:ab"])
 	bad := inject(l, forged)
+	l.reviewCuts[bad] = l.reviewCuts[refs["P:ab"]] // recorded where qualify would have
 	q := accepted(t, l, "q1", "D@1")
 	adoptNew(t, l, prop("D@2", "A", "D@1"), q, "a")
 	carried := must(l.Qualify("P:ab", "x", "rr", l.head, Mechanical, &bad, approved, ""))
@@ -515,12 +516,10 @@ func TestReplayRefusesAForgedBlockedSnapshot(t *testing.T) {
 		var snap map[string]any
 		ok(t, json.Unmarshal(must(json.Marshal(b["snapshot"])), &snap))
 		snap["predecessor"], snap["blockers"] = obj(b, "manifest")["snapshot"], []any{fid}
+		snap["disposition"] = []any{"block", fid, "r2", "", ""} // a history a ledger could write
 		head := must(Digest(snap))
 		b["snapshot"], obj(b, "independence", "ancestry")[head] = snap, snap
 		obj(b, "manifest")["snapshot"] = head
-		// The forged head repeats the adoption it copied.
-		adoptions := obj(b, "independence", "adoptions")
-		adoptions[head] = adoptions[snap["predecessor"].(string)]
 	})
 	if got := replayErr(payload, id); got != "invalid_historical_blocker" {
 		t.Fatal(got)

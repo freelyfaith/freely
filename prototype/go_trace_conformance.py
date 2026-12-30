@@ -1152,6 +1152,7 @@ STATE_INJECTED = {
         "I3_an_exclusion_is_not_lifted_by_a_non_independent_distinction",
         "M1_a_review_tier_cannot_undercut_an_adopted_materiality",
         "M4_a_mechanical_review_keeps_the_content")),
+    "test_release_independence.ReleaseHistoryTests.test_T43_an_adoption_is_logged_exactly_once#1",
 }
 
 

@@ -74,19 +74,20 @@ def rechain(bundle, before):
 
     This reaches the checks behind the digest comparisons.
     """
-    after = bundle
-    for _ in range(12):
-        renames = {}
-        for old, new in addressed(before, after):
-            renames[old] = new
+    after, renames = bundle, {}
+    for _ in range(64):  # one link of a history per round
+        renames = dict(addressed(before, after, renames))
         if not renames:
             break
         before, after = after, renamed(after, renames)
     return after, digest(after.get("manifest"))
 
 
-def addressed(before, after):
-    """(old digest, new digest) for content-addressed values that changed."""
+def addressed(before, after, moved):
+    """(old digest, new digest) for content-addressed values that changed.
+
+    `after` was keyed by the renames of the previous round, `moved`.
+    """
     def records(b):
         e = b.get("independence") or {}
         for place in (b, e):
@@ -103,7 +104,8 @@ def addressed(before, after):
 
     try:
         now = dict(records(after))
-        for place, value in records(before):
+        for (side, name, key), value in records(before):
+            place = (side, name, moved.get(key, key))
             if place in now and now[place] != value:
                 yield digest(value), digest(now[place])
     except (AttributeError, TypeError):

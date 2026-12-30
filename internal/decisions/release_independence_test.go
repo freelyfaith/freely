@@ -128,13 +128,21 @@ func TestAnApprovalMovedToAnUngovernedSnapshotIsRefused(t *testing.T) { // C1
 	refs := approveAll(t, l)
 	frozen := must(l.ExportRelease(must(compileBoth(l, refs))))
 	recommitted(t, "scoper", badReview, frozen, rereview(map[string]any{"reviewer": "r1"}))
-	recommitted(t, "scoper at root", badReview, frozen,
+	// No history puts the approval before D@1 and after it.
+	recommitted(t, "scoper at root", unproven, frozen,
 		rereview(map[string]any{"reviewer": "r1", "snapshot": root}))
 	recommitted(t, "eligible at root", unproven, frozen, rereview(map[string]any{"snapshot": root}))
 	forged := l.reviews[refs["P:ab"]]
 	forged.Reviewer, forged.Snapshot = "r1", root
-	refs["P:ab"] = inject(l, forged)
-	refused(t, l, "independent_rendering_review_required", compileErr(l, refs))
+	refs["P:ab"] = injectAt(l, refs["P:ab"], forged)
+	refused(t, l, unproven, compileErr(l, refs))
+}
+
+// injectAt records a forged review where qualify would have recorded the real one.
+func injectAt(l *Ledger, real string, forged Review) string {
+	id := inject(l, forged)
+	l.reviewCuts[id] = l.reviewCuts[real]
+	return id
 }
 
 // equalBinding has r1 scope what once governed P:ab; nothing governs it at the
@@ -157,11 +165,16 @@ func TestAnEqualBindingDoesNotHideASupersededDecision(t *testing.T) { // C1
 		t.Fatal("the scenario needs an equal binding")
 	}
 	frozen := must(l.ExportRelease(must(compileBoth(l, refs))))
-	recommitted(t, "replay", badReview, frozen, rereview(map[string]any{"reviewer": "r1", "snapshot": root}))
+	recommitted(t, "replay", unproven, frozen, rereview(map[string]any{"reviewer": "r1", "snapshot": root}))
+	// Moving its position too contradicts D@1's plan: nothing was selected.
+	recommitted(t, "replay at zero", unproven, frozen, func(b map[string]any) {
+		rereview(map[string]any{"reviewer": "r1", "snapshot": root})(b)
+		recut(0)(b)
+	})
 	forged := l.reviews[refs["P:ab"]]
 	forged.Reviewer, forged.Snapshot = "r1", root
-	refs["P:ab"] = inject(l, forged)
-	refused(t, l, "independent_rendering_review_required", compileErr(l, refs))
+	refs["P:ab"] = injectAt(l, refs["P:ab"], forged)
+	refused(t, l, unproven, compileErr(l, refs))
 }
 
 func TestAReviewPositionFollowsWhatItsSnapshotAdopted(t *testing.T) { // C1
@@ -186,15 +199,16 @@ func TestAPredecessorReviewIsTiedTheSameWay(t *testing.T) { // C1
 	carried := must(qualify(l, "P:ab", "x", Mechanical))
 	refs := map[string]string{"P:ab": carried, "P:c": other}
 	frozen := must(l.ExportRelease(must(compileBoth(l, refs))))
-	recommitted(t, "replay", badReview, frozen,
+	recommitted(t, "scoper", badReview, frozen, repredecessor(map[string]any{"reviewer": "r1"}))
+	recommitted(t, "moved", unproven, frozen,
 		repredecessor(map[string]any{"reviewer": "r1", "snapshot": root}))
 	forged := l.reviews[old]
 	forged.Reviewer, forged.Snapshot = "r1", root
-	bad := inject(l, forged)
+	bad := injectAt(l, old, forged)
 	relying := l.reviews[carried]
 	relying.Prior = &bad
-	refs["P:ab"] = inject(l, relying)
-	refused(t, l, "independent_rendering_review_required", compileErr(l, refs))
+	refs["P:ab"] = injectAt(l, carried, relying)
+	refused(t, l, unproven, compileErr(l, refs))
 }
 
 func TestEveryAdoptionNeedsItsParticipationInTheLog(t *testing.T) { // I1
@@ -577,7 +591,7 @@ func TestASupersededAdoptionNamesAScopeItsSnapshotMadeEffective(t *testing.T) { 
 	l = governedRelease(t)
 	q = accepted(t, l, "q1", "D@1")
 	adoptNew(t, l, prop("D@2", "B", "D@1"), q, "a")
-	payload, manifest = readopted(t, ownRelease(t, l), "D@1", func(_, plan map[string]any) { plan["base"] = "x" })
+	payload, manifest = readopted(t, ownRelease(t, l), "D@1", func(_, plan map[string]any) { plan["scope_authority"] = "x" })
 	must(ReplayFrozen(payload, manifest))
 }
 

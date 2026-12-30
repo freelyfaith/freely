@@ -8,11 +8,11 @@ import unittest
 from dataclasses import replace
 
 from prototype.decision_lifecycle import (
-    FULL, MECHANICAL, Refusal, TARGETED, digest, encoded, replay_frozen,
+    FULL, MECHANICAL, Refusal, TARGETED, _History, _check_transition, digest, encoded, replay_frozen,
 )
 from prototype.go_release_conformance import rechain
 from test_lineage_and_independence import (
-    IDS, R1, R2, R3, S, adopt, grant, planned, proposal, review, scope, successor, world,
+    IDS, R1, R2, R3, R4, inquiry, S, adopt, grant, planned, proposal, review, scope, successor, world,
 )
 from test_release_closure import Base, compile_release, historical, readdressed, released
 
@@ -77,7 +77,7 @@ def renamed_actor(ref, actor, kind):
     return mutate
 
 
-class ReleaseIndependenceTests(Base):
+class Forger(Base):
     def forged(self, code, frozen, *mutations):
         bad = json.loads(frozen)
         for mutate in mutations:
@@ -101,8 +101,10 @@ class ReleaseIndependenceTests(Base):
         record = replace(l._reviews[ref], **changes)
         new = digest(record)
         l._reviews[new], l._review_heads[artifact] = record, new
+        l._review_cuts[new] = l._review_cuts[ref]  # recorded where qualify would have
         return new
 
+class ReleaseIndependenceTests(Forger):
     # --- C1: a review is tied to what governed when it was made ----------------
 
     def test_T42_C1_an_approval_moved_to_an_ungoverned_snapshot_is_refused(self):
@@ -112,11 +114,12 @@ class ReleaseIndependenceTests(Base):
         refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
         frozen = l.export_release(compile_release(l, refs=refs))
         self.forged(REVIEW, frozen, rereview(reviewer=R1))
-        self.forged(REVIEW, frozen, rereview(reviewer=R1, snapshot=root))
+        # No history puts the approval before D@1 and after it.
+        self.forged(EVIDENCE, frozen, rereview(reviewer=R1, snapshot=root))
         # An eligible reviewer's approval cannot move either: its binding does not.
         self.forged(EVIDENCE, frozen, rereview(snapshot=root))
         refs["P:g1"] = self.inject(l, refs["P:g1"], reviewer=R1, snapshot=root)
-        self.refused_compile(l, "independent_rendering_review_required", refs)
+        self.refused_compile(l, EVIDENCE, refs)
 
     def equal_binding(self):
         """R2 scoped what once governed g1; nothing governs it at the root or now."""
@@ -132,9 +135,11 @@ class ReleaseIndependenceTests(Base):
         self.assertEqual(l._binding(l._snapshots[root], l.artifacts["P:g1"]),
                          l._reviews[refs["P:g1"]].binding)
         frozen = l.export_release(compile_release(l, refs=refs))
-        self.forged(REVIEW, frozen, rereview(reviewer=R2, snapshot=root))
+        self.forged(EVIDENCE, frozen, rereview(reviewer=R2, snapshot=root))
+        # Moving its position too contradicts D@1's plan: nothing was selected.
+        self.forged(EVIDENCE, frozen, rereview(reviewer=R2, snapshot=root, cut=0))
         refs["P:g1"] = self.inject(l, refs["P:g1"], reviewer=R2, snapshot=root)
-        self.refused_compile(l, "independent_rendering_review_required", refs)
+        self.refused_compile(l, EVIDENCE, refs)
 
     def test_T42_C1_a_review_position_must_follow_what_its_snapshot_adopted(self):
         l, _, refs = self.equal_binding()
@@ -152,10 +157,11 @@ class ReleaseIndependenceTests(Base):
         carried = review(l, "P:g1", tier=MECHANICAL)
         refs = {"P:g1": carried, "P:unrelated": other}
         frozen = l.export_release(compile_release(l, refs=refs))
-        self.forged(REVIEW, frozen, rereview(prior_of=True, reviewer=R2, snapshot=root))
+        self.forged(REVIEW, frozen, rereview(prior_of=True, reviewer=R2))
+        self.forged(EVIDENCE, frozen, rereview(prior_of=True, reviewer=R2, snapshot=root))
         forged_old = self.inject(l, old, reviewer=R2, snapshot=root)
         refs["P:g1"] = self.inject(l, carried, prior=forged_old)
-        self.refused_compile(l, "independent_rendering_review_required", refs)
+        self.refused_compile(l, EVIDENCE, refs)
 
     # --- I1: superseded decisions' participation is proven by the bundle -------
 
@@ -428,6 +434,307 @@ class ReleaseIndependenceTests(Base):
         frozen = l.export_release(compile_release(l, refs=refs))
         self.readdressed_records(EVIDENCE, frozen, lambda b: next(
             iter(b["independence"]["adoptions"].values()))["materiality"].update(plan="other"))
+
+
+def adoption_of(b, ref):
+    """(snapshot, record) of one adoption in a bundle's evidence."""
+    found = [(h, a) for h, a in b["independence"]["adoptions"].items() if a["plan"]["proposal"] == ref]
+    (head, record), = found
+    return b["independence"]["ancestry"][head], record
+
+
+def with_reviewer(reviewer, artifact="P:g1"):
+    """Name another reviewer on one counted review, to be re-addressed by rechain."""
+    def mutate(b):
+        rid = b["manifest"]["reviews"][b["manifest"]["declared"].index(artifact)]
+        for table in (b["reviews"], b["independence"]["reviews"]):
+            table[rid]["reviewer"] = reviewer
+    return mutate
+
+
+def chain_of(*mutations):
+    def mutate(b):
+        for change in mutations:
+            change(b)
+    return mutate
+
+
+class ReleaseHistoryTests(Forger):
+    """RFD 0002 §8.1 (T43): frozen evidence must be a history a ledger could have written."""
+
+    # --- each invariant on its own ---------------------------------------------
+
+    def test_T43_each_log_rule(self):
+        proposals = {ref: {"ref": ref, "profile": "P", "source": S, "rule": "phrase", "value": value,
+                           "author": "agent", "supersedes": None}
+                     for ref, value in (("A", "a"), ("B", "b"))}
+        log = [["A", "agent", "authored", ""], ["B", "agent", "authored", ""],
+               ["A", R1, "scoped", ""], ["A", "steward", "adopted", ""]]
+        pair = [["A", R2, "distinguished", "B"], ["B", R2, "distinguished", "A"]]
+        _History(log + pair, proposals, DECISION)
+        for name, extra in (("repeated", [log[2]]), ("adopted twice", [["A", R2, "adopted", ""]]),
+                            ("one direction", pair[:1])):
+            with self.subTest(name), self.assertRaisesRegex(Refusal, "^" + EVIDENCE + "$"):
+                _History(log + extra, proposals, DECISION)
+
+    def test_T43_each_transition_rule(self):
+        proposals = {"A": {"supersedes": None}}
+        before = {"active": [["X", "x"]], "source_digest": "s", "blockers": ["f"],
+                  "predecessor": None, "disposition": []}
+        base = digest(before)
+
+        def step(kind, subject, active, blockers):
+            return {"active": active, "source_digest": "s", "blockers": blockers,
+                    "predecessor": base, "disposition": [kind, subject, "", "", ""]}
+
+        def record(snap):
+            return {"plan": {"proposal": "A", "base": base, "scope": "a",
+                             "proposal_digest": digest(proposals["A"]),
+                             "successor": {**snap, "disposition": []}}}
+
+        def check(snap):
+            _check_transition(before, snap, record(snap), proposals)
+
+        both = [["A", "a"], ["X", "x"]]
+        check(step("adopt", "", both, ["f"]))
+        check(step("block", "g", [["X", "x"]], ["f", "g"]))
+        check(step("retained", "f", [["X", "x"]], []))
+        check(step("withdrawn", "f", [], ["f"]))
+        for snap in (step("adopt", "", [["A", "a"]], ["f"]),           # also removes another
+                     step("adopt", "", [*both, ["Y", "y"]], ["f"]),    # also adds another
+                     step("adopt", "", both, []),                      # also lifts a block
+                     step("block", "g", [], ["f", "g"]),
+                     step("block", "g", [["X", "x"]], ["g"]),
+                     step("retained", "f", [], []),
+                     step("retained", "g", [["X", "x"]], ["f"]),
+                     step("withdrawn", "f", [["X", "x"]], ["f"]),
+                     step("withdrawn", "f", [], [])):
+            with self.subTest(snap=snap), self.assertRaisesRegex(Refusal, "^" + EVIDENCE + "$"):
+                check(snap)
+
+    def successor_release(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        old = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+        l.propose(proposal("E@1", rule="other"))  # recorded, never adopted
+        successor(l, "D@2", "B", "D@1")
+        new = review(l, "P:g1", tier=TARGETED)
+        return l, old, new, l.export_release(compile_release(l, refs=dict(old, **{"P:g1": new})))
+
+    def test_T43_history_starts_empty_and_accounts_for_every_adoption(self):
+        _, old, _, frozen = self.successor_release()
+
+        def root_disposed(b):
+            root, = [s for s in b["independence"]["ancestry"].values() if s["predecessor"] is None]
+            root["disposition"] = ["retained", "x", "y", "z", "w"]
+
+        self.readdressed_records(EVIDENCE, frozen, root_disposed)
+        self.forged(EVIDENCE, frozen, lambda b: b["independence"]["log"].append(
+            ["E@1", "steward", "adopted", ""]))
+
+        def approved_later(b):  # after the next adoption, claiming the snapshot before it
+            e = b["independence"]
+            e["cuts"][old["P:unrelated"]] = len(e["log"])
+
+        self.forged(EVIDENCE, frozen, approved_later)
+
+    def test_T43_a_withdrawal_has_two_people(self):
+        _, frozen = self.withdrawn()
+
+        def one_person(b):
+            snap, = [s for s in b["independence"]["ancestry"].values()
+                     if s["disposition"][:1] == ["withdrawn"]]
+            was, snap["disposition"][3] = snap["disposition"][3], "steward"
+            for x in b["independence"]["log"]:
+                if x[:3] == ["D@1", was, "block_reviewed"]:
+                    x[1] = "steward"
+
+        self.readdressed_records(EVIDENCE, frozen, one_person)
+
+    def test_T43_format_2a_decisions_were_adopted(self):
+        frozen = historical("2a")[0]["bundle"].encode()
+
+        def unadopted(b):
+            e = b["independence"]
+            e["log"] = [x for x in e["log"] if x[2] != "adopted"]
+            e["cuts"] = dict.fromkeys(e["cuts"], len(e["log"]))
+
+        self.forged(EVIDENCE, frozen, unadopted)
+
+    def test_T43_an_adoption_is_logged_exactly_once(self):
+        l = world(grant(R2, "rendering_reviewer"))
+        adopt(l, proposal("D@1"), scoper=R2, assessor=R3)
+        frozen = l.export_release(compile_release(l))
+
+        def doubled(b):
+            e = b["independence"]
+            adopted = ["D@1", "steward", "adopted", ""]
+            e["log"] = [e["log"][0], adopted, *e["log"][1:3], adopted]
+            rid = b["manifest"]["reviews"][0]
+            e["cuts"] = {k: 2 if k == rid else 5 for k in e["cuts"]}
+            next(iter(e["adoptions"].values()))["cut"] = 4
+
+        self.readdressed_records(EVIDENCE, frozen, chain_of(with_reviewer(R2), doubled))
+        l._participation.append(("D@1", "steward", "adopted", ""))  # before the next reviews
+        self.refused_compile(l, EVIDENCE, {a: review(l, a) for a in ("P:g1", "P:unrelated")})
+
+    def test_T43_the_log_follows_the_order_of_the_chain(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        successor(l, "D@2", "B", "D@1")
+        frozen = l.export_release(compile_release(l))
+
+        def reordered(b):
+            e = b["independence"]
+            e["log"] = ([x for x in e["log"] if x[0] == "D@2"] + [x for x in e["log"] if x[0] == "D@1"])
+            adoption_of(b, "D@2")[1]["cut"], adoption_of(b, "D@1")[1]["cut"] = 3, 7
+
+        self.readdressed_records(EVIDENCE, frozen, reordered)
+
+    def test_T43_only_an_adoption_activates_a_decision(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        successor(l, "D@2", "B", "D@1")
+        frozen = l.export_release(compile_release(l))
+
+        def relabelled(b):
+            e = b["independence"]
+            snap, _ = adoption_of(b, "D@1")
+            del e["adoptions"][digest(snap)]
+            snap["disposition"] = ["retained", "x", "steward", "y", "z"]
+            e["log"] = [x for x in e["log"] if x[0] != "D@1" or x[2] == "authored"]
+            e["cuts"] = dict.fromkeys(e["cuts"], 5)
+            adoption_of_d2 = next(iter(e["adoptions"].values()))
+            adoption_of_d2["cut"] = 4
+
+        self.readdressed_records(EVIDENCE, frozen, relabelled)
+
+    def test_T43_a_plan_names_the_transition_it_produced(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        frozen = l.export_release(compile_release(l))
+        for field, value in (("base", "x"), ("proposal_digest", "x"), ("scope", "x"),
+                             ("successor", {"active": [], "source_digest": "x", "blockers": [],
+                                            "predecessor": None, "disposition": []})):
+            with self.subTest(field=field):
+                self.readdressed_records(
+                    EVIDENCE, frozen, lambda b: adoption_of(b, "D@1")[1]["plan"].update({field: value}))
+
+    def test_T43_materiality_covers_what_the_plan_affects(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        old = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+        successor(l, "D@2", "B", "D@1")
+        frozen = l.export_release(compile_release(
+            l, refs=dict(old, **{"P:g1": review(l, "P:g1", tier=TARGETED)})))
+
+        def lowered(b):
+            judgment = adoption_of(b, "D@2")[1]["materiality"]
+            judgment["tiers"] = [[a, MECHANICAL] for a, _ in judgment["tiers"]]
+
+        self.readdressed_records(EVIDENCE, frozen, lowered)
+
+    def test_T43_a_removal_of_governance_is_rechecked(self):
+        l = world(grant("auth1", "contributor"), grant("auth1", "source_reviewer"))
+        adopt(l, proposal("D@1"))
+        adopt(l, proposal("D@2", "B", "D@1", author="auth1"), ("unrelated",), inquiry(l, "D@1"))
+        refs = [review(l, "P:g1")]
+        part = l.authorize_partial(l.head, "P", S, ["P:g1"], "steward", "synthetic selection")
+        frozen = l.export_release(l.compile_candidate(
+            l.head, "P", S, ["P:g1"], refs, "release-custodian", partial_scope=part))
+
+        def by_author(b):
+            adoption_of(b, "D@2")[1]["materiality"]["reviewer"] = "auth1"
+            for x in b["independence"]["log"]:
+                if x[0] == "D@2" and x[2] == "assessed":
+                    x[1] = "auth1"
+
+        self.readdressed_records(DECISION, frozen, by_author)
+
+    def withdrawn(self):
+        """D@1, by auth1, is withdrawn under a block and succeeded by D@2."""
+        l = world(grant("auth1", "contributor"), grant("auth1", "steward"), grant("auth1", "source_reviewer"))
+        adopt(l, proposal("D@1", author="auth1"))
+        finding = l.report_block("D@1", ["g1"], R2, "synthetic", l.head)
+        l.resolve_block(finding, "steward", R3, "synthetic", l.head, "withdrawn")
+        successor(l, "D@2", "B", "D@1")
+        l.resolve_block(finding, "steward", R3, "synthetic", l.head, "resolved_by_successor")
+        return l, l.export_release(compile_release(l))
+
+    def test_T43_a_withdrawal_is_rechecked(self):
+        _, frozen = self.withdrawn()
+        for slot, kind in ((2, "block_disposed"), (3, "block_reviewed")):
+            def by_author(b, slot=slot, kind=kind):
+                snap, = [s for s in b["independence"]["ancestry"].values()
+                         if s["disposition"][:1] == ["withdrawn"]]
+                was, snap["disposition"][slot] = snap["disposition"][slot], "auth1"
+                for x in b["independence"]["log"]:
+                    if x[:3] == ["D@1", was, kind]:
+                        x[1] = "auth1"
+
+            with self.subTest(kind=kind):
+                self.readdressed_records(DECISION, frozen, by_author)
+                self.readdressed_records(EVIDENCE, frozen, lambda b: b["independence"].update(
+                    log=[x for x in b["independence"]["log"] if x[2] != kind]))
+
+    def test_T43_a_scope_record_names_the_decision_it_scopes(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        successor(l, "D@2", "B", "D@1")
+        frozen = l.export_release(compile_release(l))
+        superseded = adoption_of(json.loads(frozen), "D@1")[1]["plan"]["scope"]
+        self.readdressed_records(
+            EVIDENCE, frozen, lambda b: b["independence"]["scopes"][superseded].update(proposal="D@2"))
+
+    def test_T43_no_distinction_between_a_decision_and_its_revision(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        successor(l, "D@2", "B", "D@1")
+        frozen = l.export_release(compile_release(l))
+
+        def distinguished(b):
+            b["independence"]["log"] += [["D@2", R4, "distinguished", "D@1"],
+                                         ["D@1", R4, "distinguished", "D@2"]]
+
+        self.forged(EVIDENCE, frozen, distinguished)
+
+    def test_T43_a_lower_tier_stands_on_exactly_one_change(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        old = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+        successor(l, "D@2", "B", "D@1")
+        successor(l, "D@3", "C", "D@2")
+        frozen = l.export_release(compile_release(l, refs=dict(old, **{"P:g1": review(l, "P:g1")})))
+        bad = json.loads(frozen)
+        prior, rid = old["P:g1"], bad["manifest"]["reviews"][0]
+        for table in (bad["reviews"], bad["independence"]["reviews"]):
+            table[rid].update(tier=TARGETED, prior=prior, transitions=[])
+        bad["independence"]["reviews"][prior] = json.loads(encoded(l._reviews[prior]))
+        bad["independence"]["cuts"][prior] = l._review_cuts[prior]
+        bad, _ = rechain(bad, json.loads(frozen))
+        self.refused("invalid_historical_review", *readdressed(bad))
+
+    def test_T43_format_2a_is_the_same_history(self):
+        frozen = historical("2a")[0]["bundle"].encode()
+        author = json.loads(frozen)["independence"]["log"][-1]
+        self.forged(EVIDENCE, frozen, lambda b: b["independence"]["log"].append(author))
+
+        def cut_short(b):
+            b["independence"]["cuts"] = dict.fromkeys(b["independence"]["cuts"], 1)
+
+        def scoper_renamed(b):
+            for x in b["independence"]["log"]:
+                if x[1] == "source-reviewer":
+                    x[1] = "nobody"
+
+        def unscoped(b):
+            e = b["independence"]
+            e["log"] = [x for x in e["log"] if x[2] in ("authored", "adopted")]
+            e["cuts"] = dict.fromkeys(e["cuts"], len(e["log"]))
+
+        for name, change in (("cut", cut_short), ("renamed", scoper_renamed), ("dropped", unscoped)):
+            with self.subTest(name):
+                self.forged(EVIDENCE, frozen, change)
 
 
 if __name__ == "__main__":
