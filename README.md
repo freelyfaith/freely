@@ -15,6 +15,7 @@ Our goal is not simply to generate a new Bible. It is to make the work of transl
 - [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.3, Request for Discussion)
 - [RFD 0003 — Edition Profiles and Translation Methodology](rfd/0003-edition-profiles-and-translation-methodology.md) (revision 0.1, Request for Discussion)
 - [RFD 0004 — Translation Verification and Qualification](rfd/0004-translation-verification-and-qualification.md) (revision 0.1, Request for Discussion)
+- [RFD 0005 — Scripture Knowledge Model and Interoperability](rfd/0005-scripture-knowledge-model-and-interoperability.md) (revision 0.1, Request for Discussion)
 - [Synthetic decision-lifecycle rehearsal](prototype/README.md) — engineering fixtures only; not a translation
 - [Contribution and review guidelines](CONTRIBUTING.md)
 - [Proposed licensing and rights inventory](LICENSING.md)
