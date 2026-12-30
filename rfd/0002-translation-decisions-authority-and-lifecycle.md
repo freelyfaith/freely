@@ -2,7 +2,7 @@
 rfd: "0002"
 title: Translation Decisions, Authority, and Lifecycle
 status: Discussion
-revision: "0.5"
+revision: "0.6"
 project: Freely
 url: "/rfd/0002/"
 date: 2026-12-29
@@ -15,7 +15,7 @@ date: 2026-12-29
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.5 |
+| Revision | 0.6 |
 | Depends on | [RFD 0001 — An Open Architecture for Scripture Translation](/rfd/0001/), especially §§3.3, 4, 5.2–5.3, 7–10 |
 | Decision sought | Authorize a bounded engineering rehearsal of the lifecycle, subject to eventual scholarly and governance approval |
 | Scope | Shared evidence, edition-specific translation decisions, applicability, review, dependency impact and release integrity |
@@ -252,11 +252,24 @@ A frozen release is a manifest and the records it reaches. The manifest ID is th
 
 **Commitment.** The manifest commits, directly or through a committed record, to every dependency: the governance snapshot and through it the source universes, active proposals, scopes and blockers; the declared artifacts and their counted reviews; the partial authorization; the participation evidence; and **the complete list of profiles with the exact revision of each**. A profile revision is identified by a digest of its content, never by its name. Until RFD 0003 compositions exist, the synthetic content is the profile's sources, authority grants and effective decisions; it does not stand for canon, textual base, methodology or register choices.
 
+**Four identities.** A released rendering names four different things, and none stands in for another:
+
+| Identity | What it is | What changes it |
+| --- | --- | --- |
+| Profile | The stable name | Nothing; a name says nothing about content |
+| Profile revision | Digest of the complete immutable profile record | Any change to the profile, including an appointment or a decision elsewhere in it |
+| Dependencies | The digest a review is bound to: the artifact, the source and exactly the decisions and scopes that govern its occurrences | Only a change to what governs this artifact |
+| Rendering revision | Digest of the artifact and the exact content | Only a change to either; carrying a rendering forward under new dependencies leaves it alone |
+
+Re-review follows the dependency digest. A new profile revision by itself never invalidates a rendering. Replay of the current format reports all four for each rendering.
+
 **Closure.** Every record in a bundle MUST be referenced directly or transitively by the manifest, in every collection and map, with exactly the fields its type defines. The one exception is material placed in a section explicitly designated as supplementary. It is outside the verified closure: verification never reads it and reports it as unverified. Anything else unexplained is refused.
 
 **Strict reading.** A bundle is read only as its canonical encoding, with typed values. A repeated key, alternative spacing or spelling, a value of another type that a language might treat as equal, a number outside the bounded integer range, or an oversized or over-nested input is refused, not interpreted.
 
 **Recorded authorization.** Replay checks that a partial authorization names this snapshot, profile, source, selection and reason and was not given by the release custodian; and that every review below full tier rests on an approved review of the same artifact, unchanged for mechanical carry-forward. It cannot recompute the artifacts a partial authorization omitted or its dependency index, because a bundle does not carry the artifact index; for a partial release the replay output names both as recorded and not verified.
+
+**Recorded authority.** A role is checked when an act is made. The current format also freezes, for every log entry and for every scope, materiality judgment, rendering review, block act and partial authorization in the release, the grant it was made under as it was held then: actor, role, profiles, sources and whether the actor is human. Compilation and replay refuse a judgment that names no grant, or one for another actor, role, profile or source, and any grant nothing names. Only a proposal's author may be an agent. A later appointment does not cover an earlier judgment, and the end or narrowing of one does not undo it. The release custodian acts on the released snapshot and must hold the release role in the released profile's record. A finding no longer in force is not in the bundle, so one decision it can have concerned must account for the grants of everyone who acted on it. These grants are the producing ledger's own record. They are sufficient for synthetic exercises only: they do not show that anyone was appointed, or when, and someone who can replace the trusted manifest ID can invent them.
 
 **Recorded participation.** Where a format freezes participation evidence, replay accepts it only if every record agrees with the others that the same act wrote or read, and then re-checks independence against it. Compilation applies the same checks. For formats 2 and later:
 
@@ -271,13 +284,17 @@ A frozen release is a manifest and the records it reaches. The manifest ID is th
 - **Review.** Its binding equals the one recomputed at its snapshot. Exclusions are taken from every decision that governed the artifact in the snapshot's history. A tier below full answers exactly one change since its recorded predecessor, which it lists, and is not below the tier that change required. A full review lists every change since the review it replaced, from the first it lists; those are exactly the plans that name the replaced review.
 - Every evidence record answers to its own digest or key.
 
+A proposal's revisions and any proposal on the same rule key that restates its value cannot be separated from it by a distinction, whether or not the log runs far enough to show one.
+
+Compilation has more than the bundle: which decision each lifted finding concerned, and everything recorded before each lift. It judges both people who lifted a block against those, in addition to the checks above.
+
 These are checks of consistency, not of truth, and a consistent fabrication passes. In particular:
 
 - An act that no other record requires can be left out: scoping or judging without being counted, a retention, a reopening, a determination together with its count, or anything about a proposal never adopted.
 - An actor can be renamed wherever the name appears, together.
 - An adjudication shows what was selected, not that anything competed with it: the losing records are not in the bundle, and one person may have made both.
 - Transitions, retentions and other entries that fall between the same two positions are not ordered among themselves.
-- Nothing after the last counted position is logged. The last blocks, resolutions or withdrawals may therefore have no entries, other participation since then does not show, and a determination made since could have separated a sibling proposal.
+- Nothing after the last counted position is logged. The last blocks, resolutions or withdrawals may therefore have no entries, other participation since then does not show, and a determination made since could have separated a sibling proposal of a different value. Compilation refuses a late lift that was not independent; replay of a bundle from elsewhere accepts one its evidence does not rule out.
 - A finding no longer in force is not in the bundle. Its decision is inferred, so where several decisions fit, the report may have concerned any of them, and earlier participation through it may not show. Whether it touched an artifact, and so required a full review, is known only where the scopes it can lie in settle it: wholly inside the artifact, wholly outside it, or withdrawn whole.
 - Plan index, scope authority, inherited materiality, the identity and reasons of determinations and any replaced confirmation are digests of records the bundle does not carry. They are not checked. Nor is a tier raised above what the change demands explained.
 
@@ -289,7 +306,7 @@ Format 2a froze less: no chain, scopes only for the released snapshot. Its log o
 
 1. **Content integrity:** the bytes match what the externally held manifest ID commits to.
 2. **Authenticity:** not established. There are no signatures; anyone who can replace the trusted manifest ID can fabricate a consistent history.
-3. **Approval:** only recorded eligibility and independence checks, as far as the format froze their inputs. It is not re-evaluated authority or real-world scholarly qualification.
+3. **Approval:** only recorded eligibility and independence checks, as far as the format froze their inputs. For the current format eligibility means that each judgment names a recorded grant that covered it; earlier formats froze none, and replay says their eligibility is not re-evaluated. Neither is authenticated authority or real-world scholarly qualification.
 
 **Earlier formats.** A release format is identified by the manifest's exact field set, which its ID commits to. An earlier valid release remains reconstructable under its original ID with the weaker assurance it actually carries. It is never upgraded in place, and a newer release cannot be read as an older one under the same ID.
 
@@ -415,6 +432,9 @@ Release closure and replay (§8.1):
 | T42 | Re-commit a review moved to another snapshot or position, drop or rename the participation behind an adoption, forge a distinction or adjudication by a participant, alter an evidence record, or claim a lower tier than recorded materiality | Refused in compilation and replay; genuine releases of every format still replay |
 | T43 | Re-commit a history no lifecycle wrote: a repeated or reordered log entry, activation without adoption, a plan or materiality that disagrees with its transition, or a removal of governance by a participant | Refused in compilation and replay; genuine releases of every format still replay |
 | T44 | Re-commit, with every digest recomputed, a release in which one record contradicts another: a deleted or differently keyed ancestor, a missing, misplaced or unexplained entry, a block lifted by its reporter or by a steward who had taken part in its decision, a plan that misstates its changes, artifacts, determinations or selected reviews, a scope that is not a partition, a full release that leaves out an artifact a plan names, a review listing the wrong transitions | Refused identically by every implementation; compilation refuses the injected equivalents; genuine histories with late-registered artifacts, repeated acts or unlogged last acts still release |
+| T45 | After every counted review, a steward or reviewer lifts a block although they took part in a sibling proposal that restates the value or was never distinguished, or in the finding's own decision where another would fit the bundle | Compilation refuses; replay refuses what the bundle rules out; the same lift after a recorded distinction, or before the participation, still releases |
+| T46 | Remove, substitute, narrow or invent the grant behind a counted judgment; appoint someone afterwards; end an appointment afterwards | A judgment without a grant that covered it is refused in compilation and replay; ended appointments stay on record and their judgments still count; earlier formats reconstruct and report that eligibility is not re-evaluated |
+| T47 | Change a decision elsewhere in a profile, an appointment, a governing decision or the content of a rendering | Only the identities of §8.1 that the change concerns move; only renderings whose dependencies changed need review |
 
 Additional contract acceptance targets (not implemented by declaring them in this RFD):
 
@@ -441,6 +461,8 @@ Accept or revise the proposed role boundaries, active-versus-historical semantic
 This RFD does not ratify a specific rendering or license, appoint a real steward, authorize a Bible edition, or supersede publication gates. Its contribution is an executable decision contract to test.
 
 ### Revision history
+
+- **0.6 — December 30, 2026:** Freeze with each judgment a release counts the grant it was made under; distinguish a profile's stable identity, its complete revision, the dependency digest of a rendering and the exact rendering revision; judge a lifted block at compilation by its finding's own decision and everything recorded before it, and let no distinction excuse a sibling that restates the same value (§8.1, T45–T47).
 
 - **0.5 — December 29, 2026:** Require strict release closure, commit the manifest to every profile and exact profile revision, read bundles strictly, separate content integrity from authenticity and recorded approval, and keep earlier release formats reconstructable with their weaker assurance (§8.1, T37–T44).
 

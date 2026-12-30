@@ -454,10 +454,14 @@ class _History:
                     if at >= cut:
                         break
                     # Everything on one rule key applies unless distinguished from it.
-                    if (x == ref or self.split.get(frozenset((x, ref)), latest) >= latest
-                            or x in self.ancestors(ref, cut) or ref in self.ancestors(x, cut)):
+                    if self.split.get(frozenset((x, ref)), latest) >= latest or self.inseparable(x, ref, cut):
                         return True
         return False
+
+    def inseparable(self, x, ref, cut):
+        """What no distinction can separate: a proposal, its revisions and its value restated."""
+        return (x == ref or _restated(self.proposals[x]["value"]) == _restated(self.proposals[ref]["value"])
+                or x in self.ancestors(ref, cut) or ref in self.ancestors(x, cut))
 
 
 class _Clock:
@@ -763,8 +767,7 @@ def _check_blocks(blocks, chain, order, history, clock, findings, scopes, refusa
                 since, until = clock.since(depth), clock.until(depth)
                 for who, requirement in ((steward, "block_disposition"), (reviewer, "block_review")):
                     if until is None:  # a distinction made since is not recorded
-                        if any(at < since and (x == t or x in history.ancestors(t, since)
-                                               or t in history.ancestors(x, since))
+                        if any(at < since and history.inseparable(x, t, since)
                                for kind in INDEPENDENCE[requirement]
                                for at, x in history.acts.get((who, _key(history.proposals[t]), kind), ())):
                             return False
@@ -788,7 +791,7 @@ def _check_blocks(blocks, chain, order, history, clock, findings, scopes, refusa
         if _key(history.proposals[x]) != _key(history.proposals[t]):
             return False
         since, until = clock.since(depth), clock.until(depth)
-        return (x == t or x in history.ancestors(t, since) or t in history.ancestors(x, since)
+        return (history.inseparable(x, t, since)
                 or (until is not None and history.split.get(frozenset((x, t)), until) >= until))
 
     def took_part(steward, finding, t, depth):
@@ -985,6 +988,61 @@ def _valid_review_tiers(evidence, head, artifacts, counted, transitions):
     return True
 
 
+# participation kind -> the role its actor held; every other kind is a source reviewer's
+_ROLE = {"authored": "contributor", **dict.fromkeys(STEWARD_PARTICIPATION, "steward")}
+
+
+def _check_authority(evidence, artifacts, partial, lifted, code):
+    """Refuse unless each judgment names a grant, frozen with it, that covered it.
+
+    `lifted` gives the scopes a finding can lie in. The grants are the ledger's own
+    record of whom it let act: evidence for a synthetic exercise, not proof that
+    anyone was appointed.
+    """
+    proposals, authority = evidence["proposals"], evidence["authority"]
+    grants, acts, used = authority["grants"], authority["acts"], set()
+    for gid, g in grants.items():
+        _check(digest(g) == gid and _strictly_sorted(g["profiles"]) and _strictly_sorted(g["sources"]), code)
+    _check(len({(g["actor"], g["human"]) for g in grants.values()}) == len({g["actor"] for g in grants.values()}),
+           code)
+
+    def covers(gid, actor, role, record):
+        used.add(gid)
+        g = grants.get(gid)
+        return (g is not None and (g["actor"], g["role"]) == (actor, role)
+                and record["profile"] in g["profiles"] and record["source"] in g["sources"]
+                and (g["human"] or role == "contributor"))
+
+    _check(len(authority["log"]) == len(evidence["log"])
+           and all(covers(gid, actor, _ROLE.get(kind, "source_reviewer"), proposals[ref])
+                   for gid, (ref, actor, kind, _) in zip(authority["log"], evidence["log"])), code)
+    # Acts whose own record is counted; the log keeps only the first of identical entries.
+    counted, blocks = {}, {}  # record -> who acted, as what, on what; finding -> [(snapshot, who acted, as what)]
+    for sid, scope in evidence["scopes"].items():
+        counted[sid] = scope["reviewer"], "source_reviewer", scope
+    for record in evidence["adoptions"].values():
+        judgment = record["materiality"]
+        counted[digest(judgment)] = judgment["reviewer"], "source_reviewer", proposals[record["plan"]["proposal"]]
+    for rid, review in evidence["reviews"].items():
+        counted[rid] = review["reviewer"], "rendering_reviewer", artifacts[review["artifact"]]
+    if partial is not None:
+        counted[digest(partial)] = partial["steward"], "steward", partial
+    for h, snap in evidence["ancestry"].items():
+        if snap["disposition"] and snap["disposition"][0] != "adopt":
+            kind, finding, first, second, _ = snap["disposition"]
+            blocks.setdefault(finding, []).append((h, [(first, "source_reviewer")] if kind == "block" else
+                                                   [(first, "steward"), (second, "source_reviewer")]))
+    _check(set(acts) <= {*counted, *(h for made in blocks.values() for h, _ in made)},
+           "unreferenced_frozen_dependency")
+    _check(all(len(acts.get(ref, ())) == 1 and covers(acts[ref][0], *act) for ref, act in counted.items()), code)
+    for finding, made in blocks.items():
+        _check(all(len(acts.get(h, ())) == len(who) for h, who in made), code)
+        # One decision the finding can have concerned accounts for everyone who acted on it.
+        _check(any(all(covers(gid, *actor, scope) for h, who in made for gid, actor in zip(acts[h], who))
+                   for scope in lifted[finding][0]), code)
+    _exact(grants, used)
+
+
 class Ledger:
     """In-memory fixture ledger; objects are frozen. No persistent transaction/auth layer."""
 
@@ -1012,6 +1070,9 @@ class Ledger:
         self._distinctness = {}
         self._settlements = {}
         self._reopenings = {}
+        self._block_cuts = {}  # snapshot -> participation recorded before the block act that made it
+        self._entry_grants = {}  # participation entry -> the grant it was made under
+        self._act_grants = {}  # record or snapshot -> the grants of those who made it, as held then
         self._review_cuts = {}  # participation recorded when each review was made
         self._review_heads = {}
         self._findings = {}
@@ -1037,9 +1098,21 @@ class Ledger:
         return ref
 
     def _grant(self, actor, role, profile, source, human=True):
-        if not any(g.actor == actor and g.role == role and profile in g.profiles
-                   and source in g.sources and (g.human or not human) for g in self.grants):
+        if self._held(actor, role, profile, source, human) is None:
             raise Refusal("unauthorized:" + role)
+
+    def _held(self, actor, role, profile, source, human=True):
+        """The grant that lets `actor` act now, in the form a release freezes."""
+        for g in self.grants:
+            if (g.actor == actor and g.role == role and profile in g.profiles
+                    and source in g.sources and (g.human or not human)):
+                return replace(g, profiles=tuple(sorted(set(g.profiles))), sources=tuple(sorted(set(g.sources))))
+        return None
+
+    def _authorized(self, ref, record, *actors):
+        """Keep the grants an act was made under. A repeated act keeps those of the first."""
+        self._act_grants.setdefault(ref, tuple(
+            self._held(actor, role, record.profile, record.source) for actor, role in actors))
 
     def _proposal(self, ref):
         if ref not in self._proposals:
@@ -1055,6 +1128,8 @@ class Ledger:
         entry = (ref, actor, kind, other)
         if entry not in self._participation:
             self._participation.append(entry)
+            p, role = self._proposals[ref], _ROLE.get(kind, "source_reviewer")
+            self._entry_grants[entry] = self._held(actor, role, p.profile, p.source, role != "contributor")
 
     def _payloads(self):
         return {ref: asdict(p) for ref, p in self._proposals.items()}
@@ -1122,6 +1197,7 @@ class Ledger:
         if before != self._scope_heads[ref]:
             self._scope_authority[ref] = digest((self._scope_authority.get(ref), self._scope_heads[ref], result))
         self._participate(ref, reviewer, "scoped")
+        self._authorized(result, p, (reviewer, "source_reviewer"))
         return result
 
     def _record_confirmation(self, records, heads, subject, record, replaces, gate=None):
@@ -1477,6 +1553,7 @@ class Ledger:
         result = self._record_confirmation(self._materiality, self._materiality_heads,
                                            plan_id, judgment, replaces)
         self._participate(p.ref, reviewer, "assessed")
+        self._authorized(result, p, (reviewer, "source_reviewer"))
         return result
 
     def adjudicate_materiality(self, plan_id, selected, expected, reviewer, reason, tiers=None):
@@ -1511,6 +1588,7 @@ class Ledger:
                           expected, reviewer, reason, p.ref)
         if tiers is not None:
             self._materiality[selected] = judgment
+            self._authorized(selected, p, (reviewer, "source_reviewer"))
         return self._adjudicate(self._materiality_heads, plan_id, selected, current,
                                 reviewer, reason, p.ref)
 
@@ -1652,17 +1730,21 @@ class Ledger:
         if finding_id in snap.blockers:
             raise Refusal("duplicate_blocking_finding")
         self._findings[finding_id] = finding
+        cut = len(self._participation)
         self._participate(ref, reviewer, "reported")
-        self._advance_block_state(replace(snap, blockers=tuple(sorted((*snap.blockers, finding_id)))),
+        self._advance_block_state(cut, finding, [(reviewer, "source_reviewer")],
+                                  replace(snap, blockers=tuple(sorted((*snap.blockers, finding_id)))),
                                   "block", finding_id, reviewer)
         return finding_id
 
-    def _advance_block_state(self, snap, action, finding_id, actor, reviewer="", reason=""):
+    def _advance_block_state(self, cut, finding, actors, snap, action, finding_id, actor, reviewer="", reason=""):
         before = self.head
         # State transitions with no policy-plan change still have an ancestry link.
         # A return to an earlier effective set must not erase intervening history.
         self.head = self._save_snapshot(replace(snap, predecessor=before, disposition=(action, finding_id, actor, reviewer, reason)))
         self._transitions[self.head] = (before, None, None)
+        self._block_cuts[self.head] = cut
+        self._authorized(self.head, finding, *actors)
         self.events.append((action, finding_id, actor, before, self.head))
 
     def resolve_block(self, finding_id, steward, reviewer, reason, expected, disposition="retained"):
@@ -1703,9 +1785,11 @@ class Ledger:
             successor = replace(snap, blockers=tuple(x for x in snap.blockers if x != finding_id))
         else:
             raise Refusal("invalid_block_disposition")
+        cut = len(self._participation)
         self._participate(f.target, steward, "block_disposed")
         self._participate(f.target, reviewer, "block_reviewed")
-        self._advance_block_state(successor, disposition, finding_id, steward, reviewer, reason)
+        self._advance_block_state(cut, f, [(steward, "steward"), (reviewer, "source_reviewer")],
+                                  successor, disposition, finding_id, steward, reviewer, reason)
         self.events.append(("block_disposition", finding_id, disposition, steward, reviewer, reason))
 
     def _minimum(self, artifact, prior):
@@ -1775,6 +1859,7 @@ class Ledger:
         self._reviews[ref] = review
         self._review_cuts[ref] = len(self._participation)
         self._review_heads[a.id] = ref
+        self._authorized(ref, a, (reviewer, "rendering_reviewer"))
         self.events.append(("qualify", a.id, ref, reviewer, tier, disposition))
         return ref
 
@@ -1791,7 +1876,7 @@ class Ledger:
             head = snap.predecessor
         return tuple(sorted(refs))
 
-    def _independence_evidence(self, review_ids):
+    def _independence_evidence(self, review_ids, partial=None):
         """Frozen proof input for the reviews counted now and the decisions they rest on.
 
         It carries the whole snapshot ancestry, so replay derives what governed
@@ -1823,8 +1908,22 @@ class Ledger:
             head = snap.predecessor
         log = self._participation[:max([*cuts.values(), *(a["cut"] + 1 for a in adoptions.values())])]
         payloads = self._payloads()
+        acts = [*scopes, *reviews, *(ancestry[h]["disposition"][2] for h in adoptions),
+                *(h for h, snap in ancestry.items() if snap["disposition"] and h not in adoptions),
+                *([partial] if partial else [])]
+        grants = {}
+
+        def named(grant):  # an act nobody was authorized to make names no grant, and is refused
+            if grant is None:
+                return ""
+            grants[digest(grant)] = asdict(grant)
+            return digest(grant)
+
+        authority = {"log": [named(self._entry_grants.get(entry)) for entry in log],
+                     "acts": {ref: [named(g) for g in self._act_grants.get(ref, ())] for ref in acts},
+                     "grants": grants}
         return {"log": log, "cuts": cuts, "reviews": reviews, "ancestry": ancestry,
-                "scopes": scopes, "adoptions": adoptions,
+                "scopes": scopes, "adoptions": adoptions, "authority": authority,
                 "proposals": {r: payloads[r] for r, _, kind, _ in log if kind == "authored"}}
 
     def _profile_record(self, name, snapshot):
@@ -1863,6 +1962,7 @@ class Ledger:
                              steward, reason, self.index)
         ref = digest(scope)
         self._partial_scopes[ref] = scope
+        self._authorized(ref, scope, (steward, "steward"))
         self.events.append(("authorize_partial", ref, steward))
         return ref
 
@@ -1901,11 +2001,12 @@ class Ledger:
                 raise Refusal("non_effective_rendering_review")
         # Checked again here: release never relies on qualify having checked.
         counted = [approvals[x] for x in selected]
-        evidence = self._independence_evidence(counted)
+        evidence = self._independence_evidence(counted, partial_scope)
         artifacts = {x: asdict(self._artifact(x)) for x in selected}
         snapshot = self._snapshots[self.head]
         findings = {fid: asdict(self._findings[fid]) for fid in snapshot.blockers}
-        self._recheck(evidence, artifacts, omitted, counted, findings)
+        self._recheck(evidence, artifacts, omitted, counted, findings,
+                      self._partial_scopes[partial_scope] if partial_scope else None)
         # Frozen bundle is captured at authorization; replay never consults live heads.
         profiles = {name: self._profile_record(name, snapshot) for name in sorted(self.profiles)}
         manifest = Manifest(self.head, profile, source, selected, tuple(approvals[x] for x in selected),
@@ -1929,10 +2030,14 @@ class Ledger:
         self.events.append(("release_fixture", ref, custodian))
         return ref
 
-    def _recheck(self, evidence, artifacts, omitted, counted, findings):
-        """The rules replay will apply, over the evidence as it is about to be frozen."""
-        evidence, artifacts, universes, findings = json.loads(
-            encoded([evidence, artifacts, self.universes, findings]))
+    def _recheck(self, evidence, artifacts, omitted, counted, findings, partial):
+        """The rules replay will apply, over the evidence as it is about to be frozen.
+
+        Then each lift, by what only the ledger knows: the frozen log may end before
+        it, and does not say which decision a lifted finding concerned.
+        """
+        evidence, artifacts, universes, findings, partial = json.loads(
+            encoded([evidence, artifacts, self.universes, findings, asdict(partial) if partial else None]))
         try:
             transitions = _check_independence(
                 evidence, self.head, artifacts, omitted, counted, universes, findings,
@@ -1943,6 +2048,21 @@ class Ledger:
             raise Refusal("invalid_historical_independence") from exc
         if not valid:
             raise Refusal("invalid_release_review")
+        for h, snap in evidence["ancestry"].items():
+            if snap["disposition"] and snap["disposition"][0] not in ("adopt", "block"):
+                self._recheck_lift(h, *snap["disposition"][1:4])
+        _check_authority(evidence, artifacts, partial, transitions.lifted, "judgment_authority_not_recorded")
+
+    def _recheck_lift(self, head, finding_id, steward, reviewer):
+        """Judge a lift by its finding's own decision and the whole log as it stood."""
+        finding = self._findings[finding_id]
+        log = self._participation[:self._block_cuts.get(head, len(self._participation))]
+        proposals = {ref: asdict(self._proposals[ref]) for ref, _, kind, _ in log if kind == "authored"}
+        subjects = _family(proposals, log, finding.target)
+        if (independence(steward, "block_disposition", subjects, log)
+                or independence(reviewer, "block_review", subjects, log,
+                                (("reporter", finding.reviewer), ("disposing_steward", steward)))):
+            raise Refusal("independent_governing_judgment_required")
 
     def export_release(self, manifest_id):
         if manifest_id not in self._frozen:
@@ -2006,10 +2126,12 @@ _MANIFEST_3 = {**_MANIFEST_2, "format": int, "profiles": ("list", ("tuple", str,
 _LOG = ("list", ("tuple", str, str, str, str))
 _EVIDENCE_2A = {"log": _LOG, "cuts": ("map", int), "reviews": ("map", _REVIEW),
                 "governed": ("map", _STRINGS), "proposals": ("map", _PROPOSAL)}
+_GRANT = {**_fields("actor role"), **_fields("profiles sources", _STRINGS), "human": bool}
 _EVIDENCE = {"log": _LOG, "cuts": ("map", int), "reviews": ("map", _REVIEW),
              "ancestry": ("map", _SNAPSHOT), "scopes": ("map", _SCOPE), "proposals": ("map", _PROPOSAL),
              "adoptions": ("map", {"cut": int, "adjudications": ("map", ("tuple", str, int)),
                                    "plan": _PLAN, "materiality": _MATERIALITY})}
+_EVIDENCE_3 = {**_EVIDENCE, "authority": {"log": _STRINGS, "acts": ("map", _STRINGS), "grants": ("map", _GRANT)}}
 
 
 def _bundle_shape(release_format):
@@ -2020,7 +2142,7 @@ def _bundle_shape(release_format):
              "findings": ("map", _FINDING), "artifacts": ("map", _ARTIFACT), "reviews": ("map", _REVIEW),
              "partial": ("opt", _PARTIAL)}
     if release_format != "1":
-        shape["independence"] = _EVIDENCE_2A if release_format == "2a" else _EVIDENCE
+        shape["independence"] = {"2a": _EVIDENCE_2A, "2": _EVIDENCE, "3": _EVIDENCE_3}[release_format]
     return shape
 
 
@@ -2156,6 +2278,17 @@ def _check_profiles(b, active):
                code)
 
 
+def _identities(m, binding, artifact_digest, content):
+    """Four things a released rendering must not confuse (RFD 0002 §8.1).
+
+    The profile's stable name; its complete revision, which any change to it moves;
+    the digest of only what governs this artifact, which decides whether to review
+    again; and the rendering itself, which carrying it forward leaves alone.
+    """
+    return {"profile": m["profile"], "profile_revision": dict(m["profiles"])[m["profile"]],
+            "dependencies": binding, "rendering_revision": digest({"artifact": artifact_digest, "content": content})}
+
+
 def _check_partial(b):
     """The recorded authorization is for this release and by someone else.
 
@@ -2285,7 +2418,8 @@ def _assurance(release_format, expected_manifest, b):
                 "unverified_supplementary": sorted(b.get("supplementary", {}))},
             "authenticity": "not_established_no_signatures",
             "approval": {"basis": "recorded_fixture_checks_only",
-                         "eligibility": "not_reevaluated_by_replay",
+                         "eligibility": ("recorded_grants_checked_not_authenticated" if committed
+                                         else "not_reevaluated_by_replay"),
                          "independence": _INDEPENDENCE_ASSURANCE[release_format],
                          "profile_revisions": "committed" if committed else "not_committed",
                          "real_world_qualification": "not_established"}}
@@ -2393,6 +2527,8 @@ def replay_frozen(payload, expected_manifest):
             if review["binding"] != binding:
                 raise Refusal("invalid_historical_binding")
             rows.append({"artifact": a, "fixture_content": review["content"], "review": rid})
+            if release_format == "3":
+                rows[-1].update(_identities(m, binding, aid, review["content"]))
         recorded = release_format != "1"
         chain = b["independence"]["reviews"] if recorded else b["reviews"]
         if not _valid_review_chain(chain, m["reviews"], recorded) or (
@@ -2405,6 +2541,12 @@ def replay_frozen(payload, expected_manifest):
                 m["partial_scope"] and omitted != set(b["partial"]["omitted_occurrences"])):
             raise Refusal("invalid_historical_coverage")
         _check_closure(b, active, release_format)
+        if release_format == "3":
+            code = "historical_authority_not_recorded"
+            _check_authority(b["independence"], b["artifacts"], b["partial"], transitions.lifted, code)
+            # The custodian acts on the released snapshot, whose appointments the profile record holds.
+            _check(any((g["actor"], g["role"], g["human"]) == (m["custodian"], "release", True)
+                       and m["source"] in g["sources"] for g in profiles[m["profile"]]["grants"]), code)
         return encoded({"kind": "synthetic_rehearsal_only", "manifest": m, "artifacts": rows,
                         "assurance": _assurance(release_format, expected_manifest, b)})
     except (KeyError, TypeError, ValueError, IndexError) as exc:

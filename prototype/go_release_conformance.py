@@ -96,6 +96,8 @@ def addressed(before, after, moved):
                 if isinstance(table, dict):  # the profile list of earlier formats is not
                     for key, value in table.items():
                         yield (id(place) == id(e), name, key), value
+        for key, value in ((e.get("authority") or {}).get("grants") or {}).items():
+            yield (True, "grants", key), value
         for head, record in (e.get("adoptions") or {}).items():
             for name in ("plan", "materiality"):
                 yield (True, name, head), record.get(name)

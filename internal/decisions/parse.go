@@ -172,7 +172,8 @@ var (
 	profileShape = record{"profile": isString, "sources": stringList,
 		"decisions": listOf{tuple{isString, isString, isString, isString}},
 		"grants":    listOf{record{"actor": isString, "role": isString, "human": isBoolean, "sources": stringList}}}
-	logShape = listOf{tuple{isString, isString, isString, isString}}
+	grantShape = named("actor role", isString, named("profiles sources", stringList), record{"human": isBoolean})
+	logShape   = listOf{tuple{isString, isString, isString, isString}}
 )
 
 func bundleShape(format string) record {
@@ -197,6 +198,7 @@ func bundleShape(format string) record {
 	}
 	out["independence"] = evidence
 	if format == "3" {
+		evidence["authority"] = record{"log": stringList, "acts": mapOf{stringList}, "grants": mapOf{grantShape}}
 		manifest["format"], manifest["profiles"] = isInteger, listOf{tuple{isString, isString}}
 		out["profiles"] = mapOf{profileShape}
 	}

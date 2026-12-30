@@ -6,6 +6,7 @@ package decisions
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -45,6 +46,7 @@ type proof struct {
 	Scopes    map[string]Scope          `json:"scopes"`
 	Adoptions map[string]provenAdoption `json:"adoptions"`
 	Proposals map[string]Proposal       `json:"proposals"`
+	Authority authority                 `json:"authority"` // format 3 only
 }
 
 type provenAdoption struct {
@@ -144,6 +146,13 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 	err = guard("invalid_or_missing_frozen_dependency", func() {
 		rows := reconstruct(raw, b, format, listing)
 		checkClosure(raw, b, format)
+		if format == "3" {
+			const code = "historical_authority_not_recorded"
+			checkAuthority(part(raw, "independence"), b.Independence, b.Artifacts, value(b.Manifest.PartialScope), b.Partial,
+				listing.lifted, code)
+			_, records := releasedProfiles(b, format)
+			checkCustodian(b.Manifest, records[b.Manifest.Profile], code)
+		}
 		out = canonical(map[string]any{"kind": "synthetic_rehearsal_only", "manifest": part(raw, "manifest"),
 			"artifacts": rows, "assurance": assuranceOf(format, expectedManifest, b)})
 	})
@@ -385,7 +394,11 @@ func reconstruct(raw any, b replayBundle, format string, listing *transitions) [
 		binding := digestOf(map[string]any{"artifact": aid, "source_digest": snap.SourceDigest,
 			"occurrences": occurrences})
 		check(review.Binding == binding, "invalid_historical_binding")
-		rows = append(rows, map[string]any{"artifact": a, "fixture_content": review.Content, "review": rid})
+		row := map[string]any{"artifact": a, "fixture_content": review.Content, "review": rid}
+		if format == "3" {
+			maps.Copy(row, identities(m, binding, aid, review.Content))
+		}
+		rows = append(rows, row)
 	}
 	recorded, reviews := format != "1", b.Reviews
 	if recorded {
@@ -491,9 +504,9 @@ func checkEvidenceClosure(e proof, m Manifest, format string) {
 
 // assuranceOf states what a successful replay does and does not establish.
 func assuranceOf(format, expectedManifest string, b replayBundle) map[string]any {
-	uncommitted, profiles := []any{"profiles"}, "not_committed"
+	uncommitted, profiles, eligibility := []any{"profiles"}, "not_committed", "not_reevaluated_by_replay"
 	if format == "3" {
-		uncommitted, profiles = []any{}, "committed"
+		uncommitted, profiles, eligibility = []any{}, "committed", "recorded_grants_checked_not_authenticated"
 	}
 	supplementary := []any{}
 	for _, name := range keys(b.Supplementary) {
@@ -512,7 +525,7 @@ func assuranceOf(format, expectedManifest string, b replayBundle) map[string]any
 		"content_integrity": integrity,
 		"authenticity":      "not_established_no_signatures",
 		"approval": map[string]any{"basis": "recorded_fixture_checks_only",
-			"eligibility": "not_reevaluated_by_replay", "independence": independence[format],
+			"eligibility": eligibility, "independence": independence[format],
 			"profile_revisions": profiles, "real_world_qualification": "not_established"},
 	}
 }

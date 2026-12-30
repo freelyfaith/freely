@@ -102,6 +102,7 @@ func (l *Ledger) ConfirmScope(ref string, included, excluded, unresolved []strin
 	}
 	l.scopes[id], l.scopeHeads[ref] = scope, next
 	l.participate(Participation{ref, reviewer, scoped, ""})
+	l.authorize(id, p.Profile, p.Source, acting{reviewer, "source_reviewer"})
 	return id, nil
 }
 

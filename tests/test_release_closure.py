@@ -282,7 +282,8 @@ class HistoricalFormatTests(Base):
             "content_integrity": integrity,
             "authenticity": "not_established_no_signatures",
             "approval": {"basis": "recorded_fixture_checks_only",
-                         "eligibility": "not_reevaluated_by_replay", "independence": independence,
+                         "eligibility": ("recorded_grants_checked_not_authenticated" if fmt == "3"
+                                         else "not_reevaluated_by_replay"), "independence": independence,
                          "profile_revisions": profiles, "real_world_qualification": "not_established"}})
 
     def test_T40_earlier_formats_reconstruct(self):

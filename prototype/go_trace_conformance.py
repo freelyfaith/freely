@@ -62,7 +62,7 @@ def state(ledger):
         "scope_authority": ledger._scope_authority,
         "materiality_heads": ledger._materiality_heads,
         "review_heads": ledger._review_heads, "adjudicated": ledger._adjudicated, "adoptions": ledger._adoptions,
-        "participation": ledger._participation, "review_cuts": ledger._review_cuts,
+        "participation": ledger._participation, "block_cuts": ledger._block_cuts, "grants": ledger.grants, "review_cuts": ledger._review_cuts,
         "transitions": ledger._transitions, "questions": ledger._questions,
         "observations": ledger._observations,
         "observation_ids": ledger._observation_ids,
@@ -1139,10 +1139,18 @@ GATE_REPLACED = {
       f"#{n}" for n in range(1, 4)),
     *("test_release_records.ReleaseRecordTests."
       f"test_T44_A11_compile_refuses_a_steward_lifting_what_it_took_part_in#{n}" for n in (2, 4, 6, 8)),
+    *(f"test_release_authority.LateLiftTests.test_T45_{name}" for name in (
+        *(f"a_sibling_restating_the_value_bars_the_steward#{n}" for n in range(1, 5)),
+        *(f"a_sibling_nobody_distinguished_bars_the_steward#{n}" for n in (1, 2)),
+        "a_distinction_made_after_the_lift_does_not_excuse_it#1",
+        "the_finding_says_which_decision_it_concerned#1", "the_block_reviewer_is_judged_the_same_way#1")),
+    *("test_release_authority.AuthorityTests."
+      f"test_T46_a_grant_given_afterwards_does_not_cover_an_earlier_judgment#{n}" for n in range(1, 5)),
 }
 # Tests that write a review record into the ledger to prove the release re-checks
 # it. No call produced that state, so another implementation cannot reproduce it.
-# Go covers both attacks with its own injected records.
+# Go covers these attacks with its own injected records. The ledger has no operation
+# that changes an appointment, so tests of what a release remembers replace the table.
 _INJECTED = "test_lineage_and_independence.CompilerTests.test_T36_compiler_"
 STATE_INJECTED = {
     _INJECTED + "checks_the_predecessor_a_lower_tier_relies_on#1",
@@ -1157,6 +1165,13 @@ STATE_INJECTED = {
         "M1_a_review_tier_cannot_undercut_an_adopted_materiality",
         "M4_a_mechanical_review_keeps_the_content")),
     "test_release_independence.ReleaseHistoryTests.test_T43_an_adoption_is_logged_exactly_once#1",
+    "test_release_authority.AuthorityTests.test_T46_a_release_keeps_the_grants_its_judgments_were_made_under#1",
+    "test_release_authority.AuthorityTests.test_T46_a_narrower_grant_held_later_does_not_replace_the_one_used#1",
+    "test_release_authority.AuthorityTests."
+    "test_T46_repeating_a_judgment_keeps_the_grant_it_was_first_made_under#1",
+    *(f"test_release_authority.AuthorityTests.test_T46_a_grant_given_afterwards_does_not_cover_an_earlier_judgment#{n}"
+      for n in range(1, 5)),
+    "test_release_authority.ProfileIdentityTests.test_T47_an_appointment_changes_the_revision_and_no_dependency#1",
 }
 
 

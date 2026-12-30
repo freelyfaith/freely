@@ -242,7 +242,7 @@ func (h *history) disqualified(actor, requirement string, refs []string, cut, la
 	for _, ref := range refs {
 		for _, x := range h.involved(actor, requirement, ref, cut) {
 			// Everything on one rule key applies unless distinguished from it.
-			if split, found := h.split[pair(x, ref)]; !found || split >= latest || h.related(x, ref, cut) {
+			if split, found := h.split[pair(x, ref)]; !found || split >= latest || h.inseparable(x, ref, cut) {
 				return true
 			}
 		}
@@ -264,9 +264,10 @@ func (h *history) involved(actor, requirement, ref string, cut int) []string {
 	return out
 }
 
-// related reports what no distinction can separate: a proposal and its revisions.
-func (h *history) related(x, ref string, cut int) bool {
-	return x == ref || h.ancestors(ref, cut)[x] || h.ancestors(x, cut)[ref]
+// inseparable reports what no distinction can separate: a proposal, its revisions
+// and its value restated.
+func (h *history) inseparable(x, ref string, cut int) bool {
+	return x == ref || restated(h.proposals[x].Value) == restated(h.proposals[ref].Value) || h.ancestors(ref, cut)[x] || h.ancestors(x, cut)[ref]
 }
 
 // clock is what recorded log positions say about when each transition took place.
@@ -740,7 +741,7 @@ func checkBlocks(e proof, order, raised []string, blocks map[string][]blockAct, 
 					}
 					// A distinction made since is not recorded.
 					return slices.ContainsFunc(past.involved(who, requirement, ref, since),
-						func(x string) bool { return past.related(x, ref, since) })
+						func(x string) bool { return past.inseparable(x, ref, since) })
 				}
 				return barred(a.first, "block_disposition") || barred(a.reviewer, "block_review")
 			})
@@ -773,7 +774,7 @@ func checkBlocks(e proof, order, raised []string, blocks map[string][]blockAct, 
 		}
 		until := c.until[depth]
 		where, split := past.split[pair(x, ref)]
-		return past.related(x, ref, c.since[depth]) || (until != open && (!split || where >= until))
+		return past.inseparable(x, ref, c.since[depth]) || (until != open && (!split || where >= until))
 	}
 	tookPart := func(steward, id, ref string, depth int) bool {
 		for other, when := range parts[steward] {

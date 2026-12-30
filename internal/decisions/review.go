@@ -198,5 +198,6 @@ func (l *Ledger) Qualify(artifactID, content, reviewer, expected string, tier in
 	}
 	l.reviews[id], l.reviewHeads[a.ID] = review, id
 	l.reviewCuts[id] = len(l.participation)
+	l.authorize(id, a.Profile, a.Source, acting{reviewer, "rendering_reviewer"})
 	return id, nil
 }

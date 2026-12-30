@@ -46,6 +46,8 @@ func (l *Ledger) ReportBlock(ref string, occurrences []string, reviewer, reason,
 		return "", err
 	}
 	l.findings[id] = finding
+	l.blockCuts[head] = len(l.participation)
+	l.authorize(head, p.Profile, p.Source, acting{reviewer, "source_reviewer"})
 	l.participate(Participation{ref, reviewer, reported, ""})
 	l.advance(head, next)
 	return id, nil
@@ -119,6 +121,8 @@ func (l *Ledger) ResolveBlock(findingID, steward, reviewer, reason, expected, di
 	if disposition == "withdrawn" {
 		l.states[f.Target] = "withdrawn"
 	}
+	l.blockCuts[head] = len(l.participation)
+	l.authorize(head, f.Profile, f.Source, acting{steward, "steward"}, acting{reviewer, "source_reviewer"})
 	l.participate(Participation{f.Target, steward, blockDisposed, ""})
 	l.participate(Participation{f.Target, reviewer, blockReviewed, ""})
 	l.advance(head, next)

@@ -101,6 +101,8 @@ func (l *Ledger) disqualified(actor, requirement string, subjects map[string]boo
 func (l *Ledger) participate(p Participation) {
 	if !slices.Contains(l.participation, p) {
 		l.participation = append(l.participation, p)
+		on, role := l.proposals[p.Proposal], roleOf(p.Kind)
+		l.entryGrants[p] = l.held(p.Actor, role, on.Profile, on.Source, role != "contributor")
 	}
 }
 

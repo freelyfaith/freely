@@ -50,8 +50,11 @@ type Ledger struct {
 	distinctness     map[string]Distinctness
 	settlements      map[string]Settlement
 	reopenings       map[string]Reopening
-	reviewCuts       map[string]int    // participation recorded when each review was made
-	reviewHeads      map[string]string // selected review by artifact
+	blockCuts        map[string]int           // participation recorded before the block act that made a snapshot
+	entryGrants      map[Participation]*Grant // the grant each entry was made under
+	actGrants        map[string][]*Grant      // by record or snapshot: the grants of those who made it, as held then
+	reviewCuts       map[string]int           // participation recorded when each review was made
+	reviewHeads      map[string]string        // selected review by artifact
 	reviews          map[string]Review
 	findings         map[string]Finding
 	transitions      map[string]transition
@@ -73,12 +76,13 @@ type transition struct {
 func NewLedger(universes map[string][]string, grants []Grant, artifacts []Artifact) (*Ledger, error) {
 	l := &Ledger{
 		universes: map[string][]string{}, profiles: map[string]bool{}, profileSources: map[[2]string]bool{},
-		artifacts: map[string]Artifact{}, proposals: map[string]Proposal{}, states: map[string]string{},
+		grants: []Grant{}, artifacts: map[string]Artifact{}, proposals: map[string]Proposal{}, states: map[string]string{},
 		scopes: map[string]Scope{}, scopeHeads: map[string][]string{}, scopeAuthority: map[string]string{},
 		snapshots: map[string]Snapshot{}, plans: map[string]Plan{}, materiality: map[string]Materiality{},
 		materialityHeads: map[string][]string{}, adjudicated: map[string]selection{}, adoptions: map[string]adoption{}, participation: []Participation{},
 		distinctness: map[string]Distinctness{}, settlements: map[string]Settlement{},
-		reopenings: map[string]Reopening{}, reviewCuts: map[string]int{},
+		reopenings: map[string]Reopening{}, reviewCuts: map[string]int{}, blockCuts: map[string]int{},
+		entryGrants: map[Participation]*Grant{}, actGrants: map[string][]*Grant{},
 		reviewHeads: map[string]string{}, reviews: map[string]Review{}, findings: map[string]Finding{}, transitions: map[string]transition{},
 		questions: map[string]Question{}, observations: map[string][]Observation{}, observationIDs: map[string]bool{},
 		partialScopes: map[string]PartialScope{}, manifests: map[string]Manifest{}, frozen: map[string][]byte{},
@@ -163,16 +167,6 @@ func (l *Ledger) Index() string {
 		panic("decisions: stored artifact is not encodable: " + err.Error())
 	}
 	return d
-}
-
-func (l *Ledger) grant(actor, role, profile, source string, humanRequired bool) error {
-	for _, g := range l.grants {
-		if g.Actor == actor && g.Role == role && slices.Contains(g.Profiles, profile) &&
-			slices.Contains(g.Sources, source) && (g.Human || !humanRequired) {
-			return nil
-		}
-	}
-	return refuse("unauthorized:" + role)
 }
 
 func (l *Ledger) proposal(ref string) (Proposal, error) {

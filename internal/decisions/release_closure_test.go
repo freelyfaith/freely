@@ -302,11 +302,15 @@ func assurance(format, manifest, independence, profiles string, uncommitted ...a
 	if uncommitted == nil {
 		uncommitted = []any{}
 	}
+	eligibility := "not_reevaluated_by_replay"
+	if format == "3" {
+		eligibility = "recorded_grants_checked_not_authenticated"
+	}
 	return map[string]any{
 		"content_integrity": map[string]any{"status": "matches_expected_manifest_id", "expected_manifest": manifest,
 			"release_format": format, "uncommitted_sections": uncommitted, "unverified_supplementary": []any{}},
 		"authenticity": "not_established_no_signatures",
-		"approval": map[string]any{"basis": "recorded_fixture_checks_only", "eligibility": "not_reevaluated_by_replay",
+		"approval": map[string]any{"basis": "recorded_fixture_checks_only", "eligibility": eligibility,
 			"independence": independence, "profile_revisions": profiles, "real_world_qualification": "not_established"},
 	}
 }

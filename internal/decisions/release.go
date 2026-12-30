@@ -110,6 +110,7 @@ type evidence struct {
 	Scopes    map[string]Scope          `json:"scopes"`
 	Adoptions map[string]frozenAdoption `json:"adoptions"`
 	Proposals map[string]Proposal       `json:"proposals"`
+	Authority authority                 `json:"authority"`
 }
 
 type bundle struct {
@@ -188,6 +189,7 @@ func (l *Ledger) AuthorizePartial(expected, profile, source string, declared []s
 		return "", err
 	}
 	l.partialScopes[ref] = scope
+	l.authorize(ref, profile, source, acting{steward, "steward"})
 	return ref, nil
 }
 
@@ -266,11 +268,14 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 	if err != nil {
 		return "", err
 	}
+	if gathered.Authority, err = l.authorityEvidence(gathered, value(partialScope)); err != nil {
+		return "", err
+	}
 	snap, findings := l.snapshots[l.head], map[string]Finding{}
 	for _, id := range snap.Blockers {
 		findings[id] = l.findings[id]
 	}
-	if err := l.recheck(gathered, artifacts, omitted, counted, findings); err != nil {
+	if err := l.recheck(gathered, artifacts, omitted, counted, findings, value(partialScope), partial); err != nil {
 		return "", err
 	}
 	proofDigest, err := Digest(gathered)
@@ -370,10 +375,11 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 	return e, nil
 }
 
-// recheck runs the independence and predecessor rules replay will apply, over
-// the evidence about to be frozen: release never relies on an earlier gate.
+// recheck runs the rules replay will apply, over the evidence about to be frozen:
+// release never relies on an earlier gate. It also judges each lift by what only
+// the ledger knows.
 func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitted, counted []string,
-	findings map[string]Finding) error {
+	findings map[string]Finding, partialID string, partial *PartialScope) error {
 	raw, err := parsed(gathered)
 	if err != nil {
 		return err
@@ -387,8 +393,9 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitt
 		return err
 	}
 	chained := false
+	var listing *transitions
 	if err := guard("invalid_historical_independence", func() {
-		listing := checkIndependence(raw, read, l.head, artifacts, omitted, counted, l.universes, findings,
+		listing = checkIndependence(raw, read, l.head, artifacts, omitted, counted, l.universes, findings,
 			"independent_rendering_review_required", "independent_governing_judgment_required")
 		chained = validReviewChain(read.Reviews, counted, true) &&
 			validReviewTiers(listing, artifacts, counted)
@@ -398,7 +405,16 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitt
 	if !chained {
 		return refuse("invalid_release_review")
 	}
-	return nil
+	for h, snap := range gathered.Ancestry {
+		if d := snap.Disposition; len(d) > 0 && d[0] != "adopt" && d[0] != "block" {
+			if err := l.recheckLift(h); err != nil {
+				return err
+			}
+		}
+	}
+	return guard("invalid_historical_independence", func() {
+		checkAuthority(raw, read, artifacts, partialID, partial, listing.lifted, "judgment_authority_not_recorded")
+	})
 }
 
 // ExportRelease returns a copy of the frozen bundle of a manifest.

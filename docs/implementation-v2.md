@@ -95,18 +95,19 @@ somewhere other than the bundle. A successful replay reports three separate
 things: content integrity relative to that ID (with the release format, anything
 the format does not commit to, and unverified supplementary material);
 authenticity, which is not established because nothing is signed; and approval,
-meaning only recorded fixture checks, not real-world qualification.
+meaning only recorded fixture checks, not real-world qualification. For the
+current format those include that each counted judgment names the grant it was
+made under. Fixture grants are sufficient for synthetic exercises only.
 
 The trace exporter wraps the Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
 result digest or refusal code, and a canonical state digest afterwards. Go must
 match every step; no operation is deferred, and a step that is not compared fails
-the check. 241 traces pass, with no step skipped and 17 traces excluded.
+the check. No step is skipped.
 
-Seventeen reference test ledgers cannot be exported and are excluded by pinned
-name, so that the set cannot grow unnoticed: four replace a gate on the ledger to
-prove the release re-checks it, and thirteen write a record directly into the
-ledger.
+Some reference test ledgers cannot be exported and are excluded by pinned name,
+so that the set cannot grow unnoticed: they replace a gate on the ledger to prove
+the release re-checks it, or write a record or grant directly into the ledger.
 Neither state can be produced by recorded calls. Go tests reproduce those attacks
 by altering its own records, with independently written expectations; they are
 not cross-language comparisons. Comparison is against a corrected reference: a
@@ -139,7 +140,7 @@ gate.
 | T24 | Covered for both directions of export and replay, alteration and missing dependencies. It is integrity against a manifest ID held elsewhere, not authenticity or proof the history happened |
 | T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader and profile-composition consequences are not exercised |
 | T36 | Covered in Python and Go: compile re-checks, frozen evidence and replay, to the extent each release format froze evidence. The injected and replaced-gate cases are tested separately in each language |
-| T37–T44 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; grants are not re-evaluated and partial omissions are not recomputed. Limits are in decision 0003 |
+| T37–T47 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; recorded grants are checked but not authenticated, and partial omissions are not recomputed. Limits are in decision 0003 |
 | T27–T31 | Deferred (#18 onward) |
 
 "Covered" means these synthetic fixtures. It is not authenticated authority,
@@ -161,7 +162,7 @@ a limit or an open question, not accepted behaviour to preserve; see
 4. **Own-adoption challenges.** The adopting steward may decline a challenge to
    their own adoption.
 5. **Role-only acts.** Declining an inquiry, a partial outcome and inquiry
-   custody (and release custody) check roles only.
+   custody check roles only.
 6. **Reopened settlements on adopted decisions** let a successor reclassify with
    no further adjudication.
 7. **Rule-key choice.** Lineage does not cross rule keys, profiles or sources. A

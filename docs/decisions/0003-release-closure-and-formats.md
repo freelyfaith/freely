@@ -3,8 +3,11 @@
 - Status: the project owner ruled, on December 29, 2026, that unreferenced
   records and an uncommitted profile list are defects, and required strict
   closure, a manifest committing to exact profile revisions, separate integrity,
-  authenticity and approval claims, and preserved historical releases. The design
-  choices below are implementer decisions that the owner has not yet accepted.
+  authenticity and approval claims, and preserved historical releases. On
+  December 30, 2026 the owner required evidence of reviewer authority as held at
+  each counted judgment, four distinct profile and rendering identities, and that
+  this format be finished for synthetic testing only. The design choices below
+  are implementer decisions that the owner has not yet accepted.
 - Scope: Python reference and Go implementation; RFD 0002 §8.1 states the contract.
 - Revisit when RFD 0003 profile compositions, signatures or a frozen artifact
   index are implemented.
@@ -110,12 +113,29 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
 - `tests/fixtures/releases/forged-histories.json` holds the altered bundles. The
   Python tests build them and check the file; the Go tests read it.
 
-## Open for the owner
+## Late lifts, authority and identities
 
-- Replay accepts a format-3 release whose reviewer or custodian holds no grant in
-  the profile record the manifest commits to. The record is committed but replay
-  does not evaluate it. Comparing them would refuse such a bundle; it would not
-  establish that the grant was legitimately given.
+- **Equal values are inseparable.** Where the log ends before a lift, a distinction
+  made since might not show, so the validator had let a steward's part in any
+  sibling pass. A distinction between equal values is always refused, so for those
+  siblings it no longer does.
+- **Compilation judges each lift by what the ledger knows.** The ledger records the
+  log position of every block act and keeps every finding. The bundle still omits
+  both, so replay alone cannot refuse every late lift; adding them would have meant
+  a second set of block rules beside those format 2 needs.
+- **Grants are frozen per judgment**, not looked up in the profile record, which
+  holds the appointments at release. The evidence section `authority` lists the
+  grants, one for each log entry and one for each person behind a counted record.
+  The ledger has no operation that changes an appointment, so tests replace its
+  grant table directly.
+- **The custodian** is compared with the released profile's record, because custody
+  is exercised on that snapshot.
+- **The four identities** are reported by replay from what the manifest already
+  commits to. The dependency digest is the binding each review carries; the
+  rendering revision is the digest of the artifact digest and content.
+- **Format 3 gained the `authority` section.** Bundles that unmerged commits of this
+  change exported as format 3 without it are refused. None was released, and no
+  fixture holds one. Formats 1, 2a and 2 replay as before, byte for byte.
 
 ## Alternatives considered
 
@@ -131,8 +151,11 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
 
 - No signatures or authenticated identity. Integrity is relative to a manifest ID
   held elsewhere.
-- Replay does not re-evaluate grants: not the reviewers', the custodian's or the
-  authorizing steward's.
+- The recorded grants are the ledger's word. They are not authenticated, and
+  nothing in a bundle shows when one was given. Formats 1, 2a and 2 record none.
+  A non-synthetic release needs independently trustworthy authority evidence, an
+  operation log that can be replayed and a new format; that is a separate blocking
+  issue.
 - A partial authorization's omitted artifact IDs and dependency index are
   committed but cannot be recomputed; replay says so.
 - A consistent fabricated history is undetectable without authentication.
@@ -151,7 +174,7 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
   its plan's count too). A reopening reviewer's rejected position is not recorded.
 - A lifted finding is not in the bundle, so which decision it concerned is known
   only where one decision fits. A steward's earlier part in it can go unseen, as
-  can any part logged after the last counted position.
+  can any part logged after the last counted position. Compilation sees both.
 - A plan's index, scope authority, inherited materiality and determination IDs
   are digests of records the bundle does not carry, and are not checked.
 - Format 2a compared distinguished values without ignoring spacing. A 2a history

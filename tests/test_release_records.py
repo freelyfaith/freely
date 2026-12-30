@@ -26,6 +26,8 @@ EVIDENCE = "invalid_historical_independence"
 REVIEW = "non_independent_historical_review"
 DECISION = "non_independent_historical_decision"
 CHAIN = "invalid_historical_review"
+UNHELD = "historical_authority_not_recorded"
+UNREFERENCED = "unreferenced_frozen_dependency"
 VECTORS = Path(__file__).parent / "fixtures" / "releases" / "forged-histories.json"
 
 
@@ -81,6 +83,43 @@ def rebuilt(b):
         m["partial_scope"] = digest(b["partial"])
     for name, record in b["profiles"].items():
         record["decisions"] = [list(x) for x in _profile_decisions(name, dict(snap["active"]), b["proposals"])]
+    return authorized(b)
+
+
+STEWARD_KINDS = ("adopted", "retained", "block_disposed", "reopen_authorized")
+
+
+def authorized(b):
+    """Give every judgment a grant that covers it, as a forger would: a held one if it fits, else an invented one."""
+    e, m = b["independence"], b["manifest"]
+    old, grants = list(e["authority"]["grants"].values()), {}
+
+    def grant_for(actor, role, on):
+        fits = [g for g in old if (g["actor"], g["role"]) == (actor, role)
+                and on["profile"] in g["profiles"] and on["source"] in g["sources"]]
+        g = fits[0] if fits else {"actor": actor, "role": role, "profiles": [on["profile"]], "sources": [on["source"]],
+                                  "human": actor != "agent"}
+        grants[digest(g)] = g
+        return digest(g)
+
+    log = [grant_for(actor, "contributor" if kind == "authored" else
+                     "steward" if kind in STEWARD_KINDS else "source_reviewer", e["proposals"][ref])
+           for ref, actor, kind, _ in e["log"]]
+    acts = {sid: [grant_for(s["reviewer"], "source_reviewer", s)] for sid, s in e["scopes"].items()}
+    for a in e["adoptions"].values():
+        acts[digest(a["materiality"])] = [grant_for(a["materiality"]["reviewer"], "source_reviewer",
+                                                    e["proposals"][a["plan"]["proposal"]])]
+    for rid, r in e["reviews"].items():
+        acts[rid] = [grant_for(r["reviewer"], "rendering_reviewer", m)]
+    for h, s in e["ancestry"].items():
+        if s["disposition"] and s["disposition"][0] != "adopt":
+            kind, _, first, second, _ = s["disposition"]
+            acts[h] = [grant_for(first, "source_reviewer" if kind == "block" else "steward", m)]
+            if kind != "block":
+                acts[h].append(grant_for(second, "source_reviewer", m))
+    if b["partial"]:
+        acts[m["partial_scope"]] = [grant_for(b["partial"]["steward"], "steward", m)]
+    e["authority"] = {"log": log, "acts": acts, "grants": grants}
     return b
 
 
@@ -416,6 +455,39 @@ def lifts_beside(undivided=False, counted_after=True, unclear=False, free="stew2
     return exported(l, refs)
 
 
+def lifts_late_beside(value):
+    """After everything counted, stew2 lifts a finding on D@1. R2 had scoped D@9 on the same rule."""
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    adopt(l, proposal("D@9", value), ("unrelated",), scoper=R2, assessor=R3)
+    refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
+    return exported(l, refs)
+
+
+def partial_after_a_block():
+    l = world(*RENDERS)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    return partial(l)
+
+
+def world_authored_by(actor):
+    l = world(*RENDERS, grant(actor, "contributor"))
+    adopt(l, proposal("D@1", author=actor))
+    return l
+
+
+def on_two_profiles():
+    """After everything counted, a finding on D@1 is lifted; Q@1, in force on Q, would fit it too."""
+    l = world(*RENDERS)
+    adopt(l, proposal("Q@1", profile="Q"), scoper=R1, assessor=R3)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    return exported(l, refs)
+
+
 def lifts_under_two_rules():
     """R2's finding fits D@1 and E@1, on different rules. stew2 lifts it after the counted reviews."""
     l = world(*RENDERS, *STEWARD2)
@@ -555,6 +627,120 @@ def whole_scope_widened(b):
 
 # --- the cases ----------------------------------------------------------------------
 
+def authority_cases(case):
+    """Each judgment names a grant that covered it (T46). Edits come after re-addressing, which would repair them."""
+    def authority(b):
+        return b["independence"]["authority"]
+
+    def regrant(b, slot, **changes):
+        """The judgment at `slot`, (table, key, index), was made under an altered copy of its grant."""
+        table, key, index = slot(b)
+        named = authority(b)[table] if key is None else authority(b)[table][key]
+        g = dict(authority(b)["grants"][named[index]], **changes)
+        authority(b)["grants"][digest(g)] = g
+        named[index] = digest(g)
+        used = {*authority(b)["log"], *(x for xs in authority(b)["acts"].values() for x in xs)}
+        authority(b)["grants"] = {k: v for k, v in authority(b)["grants"].items() if k in used}
+
+    def entry(kind):
+        return lambda b: ("log", None, next(i for i, x in enumerate(b["independence"]["log"]) if x[2] == kind))
+
+    def act(find, index=0):
+        return lambda b: ("acts", find(b), index)
+
+    def transition(kind):
+        return lambda b: next(h for h, s in b["independence"]["ancestry"].items() if s["disposition"][:1] == [kind])
+
+    frozen = partial_after_a_block()
+    case("control_authority", None, frozen)
+    slots = {
+        "an_author": entry("authored"), "an_adopting_steward": entry("adopted"), "a_logged_scoper": entry("scoped"),
+        "a_counted_scope": act(lambda b: next(iter(b["independence"]["scopes"]))),
+        "a_counted_materiality": act(lambda b: digest(adoption(b, "D@1")[1]["materiality"])),
+        "a_reporter": act(transition("block")), "a_lifting_steward": act(transition("retained")),
+        "a_block_reviewer": act(transition("retained"), 1),
+        "a_rendering_reviewer": act(lambda b: b["manifest"]["reviews"][0]),
+        "a_partial_release_steward": act(lambda b: b["manifest"]["partial_scope"])}
+    for name, slot in slots.items():
+        for what, changes in (("another_role", {"role": "release"}), ("another_actor", {"actor": "nobody"}),
+                              ("another_profile", {"profiles": ["Q"]}), ("another_source", {"sources": ["other"]})):
+            if what == "another_role" or name == "a_counted_scope":
+                case(f"grant_of_{name}_is_for_{what}", UNHELD, frozen,
+                     late=lambda b, slot=slot, changes=changes: regrant(b, slot, **changes))
+
+    def unnamed(slot):
+        def edit(b):
+            table, key, index = slot(b)
+            (authority(b)[table] if key is None else authority(b)[table][key])[index] = ""
+        return edit
+    case("a_logged_judgment_names_no_grant", UNHELD, frozen, late=unnamed(slots["a_logged_scoper"]))
+    case("a_counted_judgment_names_no_grant", UNHELD, frozen, late=unnamed(slots["a_rendering_reviewer"]))
+    case("a_counted_judgment_is_left_out", UNHELD, frozen,
+         late=lambda b: authority(b)["acts"].pop(b["manifest"]["reviews"][0]))
+    case("a_counted_judgment_names_two_grants", UNHELD, frozen,
+         late=lambda b: authority(b)["acts"][b["manifest"]["reviews"][0]].append(
+             authority(b)["acts"][b["manifest"]["reviews"][0]][0]))
+    case("a_lift_names_one_grant", UNHELD, frozen, late=lambda b: authority(b)["acts"][transition("retained")(b)].pop())
+    case("a_log_entry_has_no_grant", UNHELD, frozen, late=lambda b: authority(b)["log"].pop())
+    case("the_grants_of_a_release_are_missing", "invalid_or_missing_frozen_dependency", frozen,
+         late=lambda b: b["independence"].pop("authority"))
+    case("a_grant_is_for_an_act_not_in_the_release", UNREFERENCED, frozen,
+         late=lambda b: authority(b)["acts"].update(unknown=[]))
+
+    def unused(b):
+        g = dict(next(iter(authority(b)["grants"].values())), role="release")
+        authority(b)["grants"][digest(g)] = g
+    case("a_grant_nobody_used", UNREFERENCED, frozen, late=unused)
+
+    def altered(**changes):
+        def edit(b):
+            next(g for g in authority(b)["grants"].values() if g["role"] == "steward").update(changes)
+        return edit
+    case("a_grant_is_not_the_one_its_digest_names", UNHELD, frozen, late=altered(profiles=["P"]))
+    case("a_grant_lists_its_profiles_out_of_order", UNHELD, frozen,
+         late=lambda b: regrant(b, slots["an_adopting_steward"], profiles=["Q", "P"]))
+    case("a_grant_lists_its_sources_out_of_order", UNHELD, frozen,
+         late=lambda b: regrant(b, slots["an_adopting_steward"], sources=[S, S]))
+
+    def machine(actor):
+        def edit(b):
+            for g in authority(b)["grants"].values():
+                g["human"] = g["human"] and g["actor"] != actor
+            new = {k: digest(g) for k, g in authority(b)["grants"].items()}
+            b["independence"]["authority"] = renamed(authority(b), new)
+        return edit
+    case("a_judgment_by_a_machine", UNHELD, frozen, late=machine("steward"))
+    case("control_a_proposal_by_a_person", None, exported(world_authored_by("auth1")))
+
+    def custodian(**changes):
+        def edit(b):
+            record = b["profiles"]["P"]
+            g, = [g for g in record["grants"] if g["role"] == "release"]
+            record["grants"].remove(g)
+            record["grants"].append(dict(g, **changes))
+            record["grants"].sort(key=lambda g: (g["actor"], g["role"], g["human"], g["sources"]))
+            record["sources"] = sorted({s for g in record["grants"] for s in g["sources"]})
+        return edit
+    for name, changes in (("role", {"role": "steward"}), ("source", {"sources": ["other"]}), ("machine", {"human": False}),
+                          ("person", {"actor": "nobody"})):
+        case("the_custodian_held_no_release_grant_for_this_" + name, UNHELD, frozen, late=custodian(**changes))
+
+    # A finding no longer in force could have concerned a decision on either profile, but not one on each.
+    frozen = on_two_profiles()
+    case("control_a_lift_on_either_profile", None, frozen)
+    lift = transition("retained")
+    case("an_actor_is_both_human_and_machine", UNHELD, frozen,
+         late=lambda b: regrant(b, slots["an_author"], human=True))
+
+    def one_each(b):
+        regrant(b, act(lift), profiles=["P"])
+        regrant(b, act(lift, 1), profiles=["Q"])
+    case("a_lift_by_people_appointed_to_different_profiles", UNHELD, frozen, late=one_each)
+    for profile in ("P", "Q"):
+        case("control_a_lift_by_people_appointed_to_" + profile, None, frozen,
+             late=lambda b, profile=profile: [regrant(b, slot, profiles=[profile]) for slot in (act(lift), act(lift, 1))])
+
+
 def cases():
     """(name, expected refusal or None, genuine bundle, edit)"""
     out = []
@@ -563,6 +749,7 @@ def cases():
         """`late` is applied after re-addressing: only the direct commitments follow it."""
         out.append((name, code, frozen, edits, late))
 
+    authority_cases(case)
     # Supersession: the parent is on record, on the same rule, and had taken effect.
     _, frozen = superseded()
     case("control_superseded_participant", REVIEW, frozen, by_reviewer)
@@ -900,6 +1087,14 @@ def cases():
         frozen = exported(*steward_lifts(name, R2))
         case("control_" + name, None, frozen)
         case("A11_a_steward_lifts_" + name, DECISION, frozen, by_stew2)
+    for name, code, value in (("the_same_value", DECISION, "A"), ("the_same_value_respaced", DECISION, "  A "),
+                              ("another_value", None, "Z")):  # a limit: a distinction made since would not show
+        frozen = lifts_late_beside(value)
+        case("control_late_lift_beside_" + name, None, frozen)
+        case(("limit" if code is None else "A11") + "_a_steward_lifts_late_beside_a_sibling_it_scoped_of_" + name,
+             code, frozen, lambda b: (rename(b, "D@9", R2, "scoped", "stew2"),
+                                      b["independence"]["scopes"][adoption(b, "D@9")[1]["plan"]["scope"]].update(
+                                          reviewer="stew2")))
     case("control_a_steward_who_reported_under_another_rule", None, lifts_elsewhere())
     case("control_a_steward_who_may_have_reported_under_another_rule", None, lifts_beside(unclear=True))
     case("control_a_steward_who_reported_on_a_distinct_proposal", None, lifts_beside())
