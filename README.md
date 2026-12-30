@@ -4,14 +4,15 @@
 
 Freely proposes an open, verifiable foundation for the work of translating Scripture: a shared corpus of source evidence and accountable translation decisions, independently governed editions, and reusable artifacts.
 
+Freely proposes three complementary outputs: qualified open Scripture, reusable Scripture knowledge, and open translation infrastructure that other projects can adopt under their own governance.
+
 Our goal is not simply to generate a new Bible. It is to make the work of translation inspectable, correctable and reusable, without asking readers or downstream developers to trust an opaque pipeline.
 
 ## Start here
 
 - [Founding brief (two-page introduction)](site/content/brief.md)
-
-- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.9.2, Request for Discussion)
-- [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.2, Request for Discussion)
+- [RFD 0001 — An Open Architecture for Scripture Translation](rfd/0001-open-architecture-for-scripture-translation.md) (revision 0.10, Request for Discussion)
+- [RFD 0002 — Translation Decisions, Authority, and Lifecycle](rfd/0002-translation-decisions-authority-and-lifecycle.md) (revision 0.3, Request for Discussion)
 - [Synthetic decision-lifecycle rehearsal](prototype/README.md) — engineering fixtures only; not a translation
 - [Contribution and review guidelines](CONTRIBUTING.md)
 - [Proposed licensing and rights inventory](LICENSING.md)

@@ -2,7 +2,7 @@
 rfd: "0002"
 title: Translation Decisions, Authority, and Lifecycle
 status: Discussion
-revision: "0.2"
+revision: "0.3"
 project: Freely
 url: "/rfd/0002/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.2 |
+| Revision | 0.3 |
 | Depends on | [RFD 0001 — An Open Architecture for Scripture Translation](/rfd/0001/), especially §§3.3, 4, 5.2–5.3, 7–10 |
 | Decision sought | Authorize a bounded engineering rehearsal of the lifecycle, subject to eventual scholarly and governance approval |
 | Scope | Shared evidence, edition-specific translation decisions, applicability, review, dependency impact and release integrity |
@@ -94,6 +94,12 @@ A valid historical record is not necessarily governing. Maintain explicit effect
 
 Expose current, historical, superseded, challenged, blocked and unauthorized records distinctly in retrieval and review packets. An ordinary reconsideration does not deactivate an adopted policy. A qualified blocking finding is a separate effective constraint on affected new work and release, visible to the resolver; preserve history. The scope of a block must be explicit. A current assignment requires the current snapshot; historical inspection may explicitly request an older snapshot. Unknown profile/source/required scope is not a valid empty result. Neither newest timestamp nor similarity nor an agent's preference determines authority.
 
+### 3.2 Composed profiles and separate obligations
+
+The profile contract (planned RFD 0003) permits a named edition to compose explicitly pinned source/canon policies, tradition commitments, translation methodology and target-language/register requirements. These are descriptions of independent dimensions, not new authority roles or automatic inheritance. Each profile has an exact composition revision, applicable source and occurrence universe and adopted binding of decision revisions; record the component origins, grant/selection evidence, requirements and conflicts. Adoption of a component elsewhere, even by another qualified steward, is not adoption in this profile. A profile steward may select approved components only within granted scope; cannot waive source admissibility, required review, rights or non-exceptable requirements by naming a different register.
+
+Resolve the union of applicable obligations across rule keys and dimensions before drafting. A register preference cannot override an incompatible source or tradition commitment; neither a dimension label, import order nor a declared parent is precedence proof. Different rule keys can still constrain the same expression incompatibly. Record conflicts explicitly, require compatible disposition or authorized relation and block unresolved material conflicts; do not weaken one rule to satisfy another. Exact source, senses, profile composition and scope-confirmation dependencies participate in the binding; explicit no-applicable-policy is distinct from unknown required membership. A profile selection is governed and reviewed using the existing lifecycle, with an impact plan for actual changed obligations and evidence; new display metadata alone is not grounds to make unrelated rendering approvals stale. An unchanged shared text may be considered for reuse, but requires an eligible review binding or independently authorized carry-forward for the receiving profile. No automatic cross-profile approval.
+
 ## 4. Lifecycle and transitions
 
 ### 4.1 Policy decisions
@@ -143,6 +149,12 @@ resolve(governance_snapshot, profile, source_snapshot, occurrence, rule_key)
 ```
 
 No applicable policy is not rendering approval. Obtain the full applicable revision set across occurrences before drafting. Previous rejected proposals, expired authority, other profiles and historical decisions remain inspectable but non-governing.
+
+### 5.1 Contextual lexical policies and imports
+
+A lexical decision includes lemma/source identity, contextual sense or construction criteria, applicable profile/source universe, rationale, approved exceptions and an exact confirmed occurrence partition. A glossary with aggregate counts, a surface-form match or a nearest-neighbor result does not provide those partitions or prove semantic equivalence. Propose a set through lexical, structural or semantic discovery, freeze the qualified included/excluded/unresolved set, and keep independent sense analysis and policy selection as separate records. Reconsider sense assignments when new evidence meets a reopening condition. A changed sense classification can alter effective applicability even when the lexical rule text is unchanged; require the same exact impact and qualified re-review contract. Reject a previously excluded sense that is silently reintroduced by retrieval.
+
+An external translation project's charter, glossary locks or audit dispositions can enter a distinct evidence namespace with attribution and rights constraints. Map to proposals with exact source pointers, completeness/unknowns and candidate scopes, not to active policies or rendering approvals. A qualified confirmer and receiving authorized steward must establish current applicability and adoption; imported reviewer claims require independently established identity, scope, competence, exact binding and consent before any recognized approval. Retain external project autonomy; local decisions do not mutate the external history. Verification findings and reader observations follow the same division between a claim, qualified disposition and effective constraint; no external audit label or reader preference can clear a material blocker.
 
 ## 6. Questions, disagreement and deadlock
 
@@ -304,6 +316,16 @@ Record exact preconditions, authorized actor, expected output/refusal, and resul
 | T25 | Unauthorized/stale/blocked mutation attempts; partial authorization | No effective state or release eligibility changes on refusal; exact authorized omission only |
 | T26 | Exhaustive small scope transitions and mixed-scope cascade | Independently calculated delta/tier/identity oracle; no profile spillover |
 
+Additional contract acceptance targets (not implemented by declaring them in this RFD):
+
+| ID | Scenario | Observable result |
+| --- | --- | --- |
+| T27 | Compose compatible source, methodology and register obligations; then introduce a cross-key conflict | Deterministic compatible set or explicit block; no priority by dimension, import order or scope size |
+| T28 | Import external glossary/charter into Q, with missing qualification or rights | Records retained as proposals or quarantined as appropriate; neither P nor Q gains authority/release approval automatically |
+| T29 | Change a confirmed contextual sense without changing the lexical rule | Impact includes exactly affected dependency bindings, newly included and excluded occurrences, relevant notes; unaffected profiles and other senses retain current qualification |
+| T30 | Reuse identical rendering bytes under another profile; change only presentation metadata | Require receiving eligibility and actual dependency proof, not shared digest alone; no unnecessary source re-review for proven nonmaterial changes |
+| T31 | Reader preference favors a source-defective revision or an imported audit claims clearance | No qualified blocker cleared, no current selection changed; route evidence to responsible reviewer |
+
 The first prototype may implement a **documented subset** (e.g. explicit occurrence sets, single rule dimension, in-memory actor grants, deterministic binding checks); enumerate unsupported gates and never represent fixture success as production approval. Expand to full typed rule relations, verified source rights, authenticated authority, persistent transactions and real reviewer packets when justified. Keep accepted test outcomes separate from scholarly research outcomes.
 
 ### 11.3 Human review packet and feasibility
@@ -319,6 +341,8 @@ Accept or revise the proposed role boundaries, active-versus-historical semantic
 This RFD does not ratify a specific rendering or license, appoint a real steward, authorize a Bible edition, or supersede publication gates. Its contribution is an executable decision contract to test.
 
 ### Revision history
+
+- **0.3 — December 29, 2026:** Clarify composition of profile obligations, scope-confirmed lexical decisions and external imports; require explicit cross-dimension conflict resolution and dependency-sensitive reuse, and add future acceptance targets T27–T31. Existing lifecycle semantics, fixtures and acceptance tests are retained.
 
 - **0.2 — December 28, 2026:** Bind exact content identity, effective review authority and conflict dispositions, artifact revisions, scoped blocking findings, explicit release assembly and independent replay; preserve justified tiers across unrelated decisions; add adversarial and independent-oracle acceptance tests.
 - **0.1 — December 28, 2026:** Initial decision lifecycle, authority, scope, impact/requalification contract, worked fixtures and acceptance tests.
