@@ -350,7 +350,7 @@ func TestEarlierReleaseFormatsReconstructWithTheirOwnAssurance(t *testing.T) {
 	}
 	_, manifest, frozen := releasedBoth(t)
 	checkAssurance(t, must(ReplayFrozen(frozen, manifest)),
-		assurance("3", manifest, "rechecked", "committed"))
+		assurance("3", manifest, "rechecked_with_recorded_block_acts", "committed"))
 }
 
 func TestEarlierReleaseFormatsAreClosedToo(t *testing.T) {

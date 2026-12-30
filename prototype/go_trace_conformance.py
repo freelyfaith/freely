@@ -1143,6 +1143,7 @@ GATE_REPLACED = {
         *(f"a_sibling_restating_the_value_bars_the_steward#{n}" for n in range(1, 5)),
         *(f"a_sibling_nobody_distinguished_bars_the_steward#{n}" for n in (1, 2)),
         "a_distinction_made_after_the_lift_does_not_excuse_it#1",
+        *(f"limit_a_log_put_in_another_order_is_the_genuine_release_of_that_order#{n}" for n in (1, 2)),
         "the_finding_says_which_decision_it_concerned#1", "the_block_reviewer_is_judged_the_same_way#1")),
     *("test_release_authority.AuthorityTests."
       f"test_T46_a_grant_given_afterwards_does_not_cover_an_earlier_judgment#{n}" for n in range(1, 5)),
@@ -1165,6 +1166,8 @@ STATE_INJECTED = {
         "M1_a_review_tier_cannot_undercut_an_adopted_materiality",
         "M4_a_mechanical_review_keeps_the_content")),
     "test_release_independence.ReleaseHistoryTests.test_T43_an_adoption_is_logged_exactly_once#1",
+    "test_release_authority.LateLiftTests."
+    "test_T45_limit_a_log_put_in_another_order_is_the_genuine_release_of_that_order#1",
     "test_release_authority.AuthorityTests.test_T46_a_release_keeps_the_grants_its_judgments_were_made_under#1",
     "test_release_authority.AuthorityTests.test_T46_a_narrower_grant_held_later_does_not_replace_the_one_used#1",
     "test_release_authority.AuthorityTests."

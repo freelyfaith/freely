@@ -519,6 +519,8 @@ func TestReplayRefusesAForgedBlockedSnapshot(t *testing.T) {
 		snap["disposition"] = []any{"block", fid, "r2", "", ""} // a history a ledger could write
 		head := must(Digest(snap))
 		b["snapshot"], obj(b, "independence", "ancestry")[head] = snap, snap
+		obj(b, "independence", "blocks", "cuts")[head] = len(logEntries(b))
+		obj(b, "independence")["log"] = append(logEntries(b), []any{"D@1", "r2", "reported", ""})
 		obj(b, "manifest")["snapshot"] = head
 	})
 	if got := replayErr(payload, id); got != "invalid_historical_blocker" {

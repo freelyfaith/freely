@@ -143,6 +143,7 @@ func TestAPredecessorOfFormat2aStandsBeforeItsSuccessor(t *testing.T) {
 
 // liftUnchecked is what ResolveBlock writes for a finding on D@1, without its checks.
 func liftUnchecked(l *Ledger, id, steward, reviewer string) {
+	cut := len(l.participation)
 	l.participate(Participation{"D@1", steward, blockDisposed, ""})
 	l.participate(Participation{"D@1", reviewer, blockReviewed, ""})
 	before := l.head
@@ -151,7 +152,7 @@ func liftUnchecked(l *Ledger, id, steward, reviewer string) {
 	snap.Predecessor = &before
 	snap.Disposition = []string{"retained", id, steward, reviewer, "synthetic"}
 	l.head = must(Digest(snap))
-	l.snapshots[l.head], l.transitions[l.head] = snap, transition{before: before}
+	l.snapshots[l.head], l.transitions[l.head], l.blockCuts[l.head] = snap, transition{before: before}, cut
 }
 
 // The log cannot order these acts, or does not hold them; the chain does.
@@ -222,7 +223,7 @@ func TestAnArtifactRegisteredAfterAnAdoptionStillReleases(t *testing.T) {
 	must(ReplayFrozen(must(l.ExportRelease(manifest)), manifest))
 }
 
-// Acts after everything the release counted are not in its log.
+// The log of a release runs to the last block act, and no further.
 func TestActsAfterEverythingCountedAreNotRequired(t *testing.T) {
 	l := governedRelease(t)
 	refs := approveAll(t, l)
@@ -230,11 +231,14 @@ func TestActsAfterEverythingCountedAreNotRequired(t *testing.T) {
 	other.Rule = "other"
 	adoptNew(t, l, other, "", "c")
 	must(l.ReportBlock("E@1", []string{"c"}, "r2", "synthetic", l.Head()))
+	later := prop("F@1", "A", "")
+	later.Rule = "unused"
+	ok(t, l.Propose(later))
 	part := must(l.AuthorizePartial(l.head, "P", "S", []string{"P:ab"}, "steward", "synthetic"))
 	manifest := must(l.CompileCandidate(l.head, "P", "S", []string{"P:ab"}, []string{refs["P:ab"]}, custodian, nil, &part))
 	frozen := must(l.ExportRelease(manifest))
 	b := must(decodeJSON(frozen)).(map[string]any)
-	if slices.ContainsFunc(logEntries(b), func(x any) bool { return x.([]any)[2] == reported }) {
+	if log := logEntries(b); log[len(log)-1].([]any)[2] != reported {
 		t.Fatal("the log was not cut")
 	}
 	must(ReplayFrozen(frozen, manifest))

@@ -79,9 +79,7 @@ func TestARecordedDistinctionLetsALateLiftRelease(t *testing.T) {
 func TestOnlyWhatPrecededALateLiftCounts(t *testing.T) {
 	// A distinction made afterwards does not excuse it.
 	l, refs, id := besideSibling(t, "Z", "term", "scoped")
-	cut := len(l.participation)
 	liftUnchecked(l, id, "s", "r4")
-	l.blockCuts[l.head] = cut
 	must(l.DetermineDistinct("D@1", "D@9", "r6", "synthetic"))
 	refused(t, l, ungoverned, compileErr(l, refs))
 	// Taking part afterwards does not taint it.

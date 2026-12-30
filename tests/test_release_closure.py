@@ -268,7 +268,7 @@ class HistoricalFormatTests(Base):
         "1": ("not_recorded", "not_committed", ["profiles"]),
         "2a": ("rendering_reviews_only", "not_committed", ["profiles"]),
         "2": ("rechecked", "not_committed", ["profiles"]),
-        "3": ("rechecked", "committed", []),
+        "3": ("rechecked_with_recorded_block_acts", "committed", []),
     }
 
     def check(self, fmt, out, manifest_id):

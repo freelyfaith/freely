@@ -110,7 +110,15 @@ type evidence struct {
 	Scopes    map[string]Scope          `json:"scopes"`
 	Adoptions map[string]frozenAdoption `json:"adoptions"`
 	Proposals map[string]Proposal       `json:"proposals"`
+	Blocks    blockRecords              `json:"blocks"`
 	Authority authority                 `json:"authority"`
+}
+
+// blockRecords is every block act of the history: how long the log was before it,
+// and the finding it was about, unless that is still in force and so in the bundle.
+type blockRecords struct {
+	Cuts     map[string]int     `json:"cuts"`
+	Findings map[string]Finding `json:"findings"`
 }
 
 type bundle struct {
@@ -327,7 +335,12 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 	everything := len(l.participation)
 	e := evidence{Cuts: map[string]int{}, Reviews: map[string]Review{}, Ancestry: map[string]Snapshot{},
-		Scopes: map[string]Scope{}, Adoptions: map[string]frozenAdoption{}, Proposals: map[string]Proposal{}}
+		Scopes: map[string]Scope{}, Adoptions: map[string]frozenAdoption{}, Proposals: map[string]Proposal{},
+		Blocks: blockRecords{map[string]int{}, map[string]Finding{}}}
+	position := map[Participation]int{}
+	for i, entry := range l.participation {
+		position[entry] = i
+	}
 	length := 0
 	for _, ref := range counted {
 		for more := true; more; {
@@ -364,6 +377,17 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 			}
 			e.Adoptions[head] = frozenAdoption{record, l.plans[plan], l.materiality[materiality]}
 			length = max(length, record.Cut+1)
+		} else if len(snap.Disposition) > 0 {
+			id := snap.Disposition[1]
+			cut, known := l.blockCuts[head]
+			if !known {
+				cut = everything
+			}
+			e.Blocks.Cuts[head] = cut
+			if !slices.Contains(l.snapshots[l.head].Blockers, id) {
+				e.Blocks.Findings[id] = l.findings[id]
+			}
+			length = max(length, blockEnd(position, cut, blockEntries(snap.Disposition, l.findings[id].Target)))
 		}
 	}
 	e.Log = slices.Clone(l.participation[:min(length, everything)])
@@ -376,8 +400,7 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 }
 
 // recheck runs the rules replay will apply, over the evidence about to be frozen:
-// release never relies on an earlier gate. It also judges each lift by what only
-// the ledger knows.
+// release never relies on an earlier gate.
 func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitted, counted []string,
 	findings map[string]Finding, partialID string, partial *PartialScope) error {
 	raw, err := parsed(gathered)
@@ -404,13 +427,6 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitt
 	}
 	if !chained {
 		return refuse("invalid_release_review")
-	}
-	for h, snap := range gathered.Ancestry {
-		if d := snap.Disposition; len(d) > 0 && d[0] != "adopt" && d[0] != "block" {
-			if err := l.recheckLift(h); err != nil {
-				return err
-			}
-		}
 	}
 	return guard("invalid_historical_independence", func() {
 		checkAuthority(raw, read, artifacts, partialID, partial, listing.lifted, "judgment_authority_not_recorded")

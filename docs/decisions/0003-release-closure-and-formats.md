@@ -43,7 +43,7 @@ and that lower-tier reviews and partial authorizations were barely checked.
   | 1 | `965617d` (`main`, PR #16) | — | `not_recorded` | `not_committed` |
   | 2a | `5526b67` (intermediate commit) | `independence` | `rendering_reviews_only` | `not_committed` |
   | 2 | `cf4aa63` onwards | `independence` | `rechecked` | `not_committed` |
-  | 3 | current | `format`, `profiles` | `rechecked` | `committed` |
+  | 3 | current | `format`, `profiles` | `rechecked_with_recorded_block_acts` | `committed` |
 
   `tests/fixtures/releases/` holds releases exported by the named code. Only
   format 3 is compiled.
@@ -105,7 +105,8 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
   genuine releases. An omission is refused once a review or an earlier plan shows
   the artifact was registered.
 - **A lifted finding's decision is inferred**, because the bundle carries only
-  findings still in force. Any decision that fits is enough.
+  findings still in force. Any decision that fits is enough. (Format 2 only; see
+  below.)
 - **Entries absent after the last counted position are allowed.** Exports are cut
   there, and earlier releases must still replay.
 - Earlier releases must still replay. All those made by each earlier commit's own
@@ -119,10 +120,15 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
   made since might not show, so the validator had let a steward's part in any
   sibling pass. A distinction between equal values is always refused, so for those
   siblings it no longer does.
-- **Compilation judges each lift by what the ledger knows.** The ledger records the
-  log position of every block act and keeps every finding. The bundle still omits
-  both, so replay alone cannot refuse every late lift; adding them would have meant
-  a second set of block rules beside those format 2 needs.
+- **Block acts are recorded, not inferred.** The evidence section `blocks` holds the
+  log position of every block act and every finding no longer in force; the log now
+  runs to the last such act. Replay judges a lift exactly as the live gate did. The
+  cost is a second set of block rules, since format 2 still needs the inference.
+- **A block act's entries stand at its position.** Identical entries are logged once,
+  so an act that repeats one must follow the act that wrote it. Otherwise a lift
+  could claim to have been made after a distinction recorded later.
+- **A finding is identified by its digest**, which the chain already named, so its
+  target needs no separate commitment.
 - **Grants are frozen per judgment**, not looked up in the profile record, which
   holds the appointments at release. The evidence section `authority` lists the
   grants, one for each log entry and one for each person behind a counted record.
@@ -133,8 +139,8 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
 - **The four identities** are reported by replay from what the manifest already
   commits to. The dependency digest is the binding each review carries; the
   rendering revision is the digest of the artifact digest and content.
-- **Format 3 gained the `authority` section.** Bundles that unmerged commits of this
-  change exported as format 3 without it are refused. None was released, and no
+- **Format 3 gained the `authority` and `blocks` sections.** Bundles that unmerged
+  commits of this change exported as format 3 without them are refused. None was released, and no
   fixture holds one. Formats 1, 2a and 2 replay as before, byte for byte.
 
 ## Alternatives considered
@@ -153,9 +159,10 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
   held elsewhere.
 - The recorded grants are the ledger's word. They are not authenticated, and
   nothing in a bundle shows when one was given. Formats 1, 2a and 2 record none.
-  A non-synthetic release needs independently trustworthy authority evidence, an
-  operation log that can be replayed and a new format; that is a separate blocking
-  issue.
+  Fixture grants suffice for synthetic exercises only. No non-synthetic release is
+  permitted before [#25](https://github.com/freelyfaith/freely/issues/25),
+  which requires deterministic operation-log replay, a versioned release format and
+  independently trustworthy authority and authenticity evidence.
 - A partial authorization's omitted artifact IDs and dependency index are
   committed but cannot be recomputed; replay says so.
 - A consistent fabricated history is undetectable without authentication.
@@ -165,16 +172,20 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
   Signatures or an authenticated log are needed to exclude that.
 - The rules are written by hand from the lifecycle's gates. Nothing proves the
   list complete, and a new gate or record needs its rule added here as well.
-- A block raised and lifted between a review and its predecessor leaves no
-  finding in the bundle. Replay sees that it required a full review only where the
+- In format 3, two acts with no counted record between them can be swapped in the
+  log by someone who controls the trusted manifest ID, such as a steward's part in a
+  sibling and a later lift. The bundle is then the one a ledger would have exported
+  for that order, so replay cannot refuse it without refusing genuine releases.
+- In format 2, a block raised and lifted between a review and its predecessor leaves
+  no finding in the bundle. Replay sees that it required a full review only where the
   scopes it can lie in settle whether it touched the artifact.
 - Retention, reopening and determination entries, and participation in proposals
   never adopted, have no other record in the bundle. Their order and independence
   are checked, but leaving one out is not detectable (a determination must leave
   its plan's count too). A reopening reviewer's rejected position is not recorded.
-- A lifted finding is not in the bundle, so which decision it concerned is known
+- In format 2 a lifted finding is not in the bundle, so which decision it concerned is known
   only where one decision fits. A steward's earlier part in it can go unseen, as
-  can any part logged after the last counted position. Compilation sees both.
+  can any part logged after the last counted position.
 - A plan's index, scope authority, inherited materiality and determination IDs
   are digests of records the bundle does not carry, and are not checked.
 - Format 2a compared distinguished values without ignoring spacing. A 2a history

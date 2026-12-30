@@ -105,6 +105,32 @@ class LateLiftTests(unittest.TestCase):
         m = compile_release(l, refs=refs)
         replay_frozen(l.export_release(m), m)
 
+    def test_T45_limit_a_log_put_in_another_order_is_the_genuine_release_of_that_order(self):
+        """stew2 scoped a sibling and then lifted. Swapped, that is exactly what a ledger exports for
+        lifting first, so replay cannot refuse one and accept the other (decision 0003, issue #25)."""
+        def history(scoped_first):
+            l = world(*RENDERS, *STEWARD2)
+            adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+            refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+            l.propose(proposal("D@9", "Z"))
+            finding = l.report_block("D@1", ["g1"], R5, "synthetic", l.head)
+            if scoped_first:
+                scope(l, "D@9", reviewer="stew2")
+            unchecked(l, finding, "stew2", R4, "synthetic", l.head)
+            if not scoped_first:
+                scope(l, "D@9", reviewer="stew2")
+            l.resolve_block(l.report_block("D@1", ["g1"], R2, "synthetic", l.head), "steward", R4, "synthetic", l.head)
+            return l, refs
+        l, refs = history(scoped_first=True)
+        with self.assertRaisesRegex(Refusal, "^" + GOVERNING + "$"):
+            compile_release(l, refs=refs)
+        at = l._participation.index(("D@9", "stew2", "scoped", ""))
+        l._participation[at:at + 3] = [*l._participation[at + 1:at + 3], l._participation[at]]
+        lift = next(h for h, s in l._snapshots.items() if s.disposition[2:3] == ("stew2",))
+        l._block_cuts[lift] = at
+        swapped = l.export_release(compile_release(l, refs=refs))
+        genuine, refs = history(scoped_first=False)
+        self.assertEqual(swapped, genuine.export_release(compile_release(genuine, refs=refs)))
 
     def test_T45_control_a_lineage_completed_after_the_lift_does_not_join_it(self):
         """When stew2 lifted, D@8 was distinct from D@1. D@7, written later, makes it a revision of D@1."""

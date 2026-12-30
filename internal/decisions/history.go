@@ -20,8 +20,10 @@ package decisions
 //
 // Materiality: with its plan, its reviewer's or adjudicator's entry and position.
 //
-// Block and lift: with one decision that was in force, has every actor's entry in
-// time and could be lifted by these people (checkBlocks).
+// Block and lift: with the decision its finding was about, the entries it wrote
+// where it stood, and whether these people could lift it then
+// (checkRecordedBlocks). Format 2 recorded neither finding nor position, so one
+// decision must exist that fits (checkBlocks).
 //
 // Review: with its snapshot's governance and blocks, its position, its
 // predecessor, the plans that name it and the transitions it lists.
@@ -576,8 +578,8 @@ func (p place) reached(artifact Artifact) (touched, known bool) {
 	return yes, yes != no
 }
 
-// relevant is the entry a review lists for h, nil if it lists none. A finding no
-// longer in force is not in the bundle: known is false where the scopes it can lie
+// relevant is the entry a review lists for h, nil if it lists none. Format 2 leaves
+// out a finding no longer in force: known is false where the scopes it can lie
 // in do not settle whether raising or lifting it reached this artifact.
 func (t *transitions) relevant(h string, artifact Artifact) (entry []any, known bool) {
 	snap := t.e.Ancestry[h]
@@ -652,8 +654,87 @@ type writing struct {
 	targets map[string]bool
 }
 
-// checkBlocks requires each finding to concern one decision that fits everything
-// done about it. A finding no longer in force is not in the bundle, so its
+// blockEntries is the log entries a block act writes, unless they stand there already.
+func blockEntries(disposition []string, target string) []Participation {
+	if disposition[0] == "block" {
+		return []Participation{{target, disposition[2], reported, ""}}
+	}
+	return []Participation{{target, disposition[2], blockDisposed, ""}, {target, disposition[3], blockReviewed, ""}}
+}
+
+// blockEnd is the log length after a block act made when it was cut.
+func blockEnd(position map[Participation]int, cut int, entries []Participation) int {
+	end := cut
+	for _, entry := range entries {
+		if where, stands := position[entry]; !stands || where >= cut {
+			end++
+		}
+	}
+	return end
+}
+
+// span is the log length before and after the act that made the snapshot at depth.
+type span struct{ depth, start, end int }
+
+// checkRecordedBlocks judges each block act by its finding, whose ID the chain
+// names and which commits to the decision it concerned, and by the log as it
+// stood. Nothing is inferred. It returns what checkBlocks does, and where each act
+// stands.
+func checkRecordedBlocks(e proof, order []string, past *history, findings map[string]Finding,
+	code string) (map[string]place, []span) {
+	lifted, spans, wrote := map[string]place{}, []span{}, map[Participation]bool{}
+	for d, h := range order {
+		did := e.Ancestry[h].Disposition
+		if d == 0 || did[0] == "adopt" {
+			continue
+		}
+		record, cut, before := at(findings, did[1]), at(e.Blocks.Cuts, h), activeOf(e.Ancestry[order[d-1]])
+		covers := func(sid string) bool {
+			included := set(e.Scopes[sid].Included)
+			return !slices.ContainsFunc(record.Occurrences, func(o string) bool { return !included[o] })
+		}
+		if did[0] == "resolved_by_successor" {
+			require(slices.ContainsFunc(keys(before), func(ref string) bool {
+				return past.ancestors(ref, cut)[record.Target] && covers(before[ref])
+			}))
+		} else {
+			sid := at(before, record.Target)
+			require(covers(sid))
+			if did[0] == "withdrawn" {
+				_, stays := activeOf(e.Ancestry[h])[record.Target]
+				require(!stays && len(record.Occurrences) == len(e.Scopes[sid].Included))
+			}
+			if _, known := lifted[did[1]]; !known {
+				lifted[did[1]] = place{scopes: []Scope{e.Scopes[sid]}}
+			}
+		}
+		// Entries stand where the act was made, unless an earlier act had written the same.
+		entries := blockEntries(did, record.Target)
+		end := blockEnd(past.position, cut, entries)
+		require(end <= len(past.log))
+		fresh := slices.DeleteFunc(slices.Clone(entries), func(p Participation) bool { return wrote[p] })
+		require(slices.Equal(past.log[cut:end], fresh))
+		for _, entry := range entries {
+			wrote[entry] = true
+		}
+		spans = append(spans, span{d, cut, end})
+		steward, reviewer := did[2], did[3]
+		if did[0] == "block" {
+			require(did[2] == record.Reviewer)
+		} else if about := []string{record.Target}; reviewer == steward || reviewer == record.Reviewer ||
+			past.disqualified(steward, "block_disposition", about, cut, cut) ||
+			past.disqualified(reviewer, "block_review", about, cut, cut) {
+			deny(code)
+		}
+	}
+	for _, p := range past.log {
+		require(wrote[p] || (p.Kind != reported && p.Kind != blockDisposed && p.Kind != blockReviewed))
+	}
+	return lifted, spans
+}
+
+// checkBlocks is that check for format 2. It requires each finding to concern one
+// decision that fits everything done about it. A finding no longer in force is not in the bundle, so its
 // decision is inferred: one must exist that was in force, whose log has each
 // actor's entry in time, and in whose lineage those who lifted the block were
 // independent. It returns where each finding can have lain.
@@ -887,6 +968,13 @@ func snapshotOrder(raw any, e proof, head string) []string {
 // discloses and findings those still in force. It returns what validReviewTiers needs.
 func checkIndependence(raw any, e proof, head string, artifacts map[string]Artifact, omitted, counted []string,
 	universes map[string][]string, findings map[string]Finding, reviewCode, decisionCode string) *transitions {
+	if e.Blocks != nil { // from format 3: every block act's finding and log position
+		findings = maps.Clone(findings)
+		for id, f := range e.Blocks.Findings {
+			require(digestOf(part(raw, "blocks", "findings", id)) == id)
+			findings[id] = f
+		}
+	}
 	order := snapshotOrder(raw, e, head)
 	depth := map[string]int{}
 	for d, h := range order {
@@ -1065,17 +1153,27 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 			}
 		}
 	}
+	spans, lifted := []span{}, map[string]place{}
+	if e.Blocks != nil {
+		lifted, spans = checkRecordedBlocks(e, order, past, findings, decisionCode)
+		for _, s := range spans {
+			marks = append(marks, mark{s.depth - 1, s.start}, mark{s.depth, s.end})
+		}
+	}
+	for _, ref := range refs {
+		d := adoptedAt[ref]
+		spans = append(spans, span{d, e.Adoptions[order[d]].Cut, e.Adoptions[order[d]].Cut + 1})
+	}
 	for _, m := range marks {
 		require(past.whole(m.position))
 	}
 	c := newClock(marks, len(order))
-	for _, ref := range refs { // the entry an adoption wrote divides before from after
-		d := adoptedAt[ref]
-		cut := e.Adoptions[order[d]].Cut
-		require(c.since[d] == cut && c.until[d] == cut+1)
+	for _, s := range spans { // what an act wrote divides before from after
+		require(c.since[s.depth] == s.start && c.until[s.depth] == s.end)
 	}
-
-	lifted := checkBlocks(e, order, raised, blocks, past, c, findings, decisionCode)
+	if e.Blocks == nil {
+		lifted = checkBlocks(e, order, raised, blocks, past, c, findings, decisionCode)
+	}
 	for i, p := range past.log {
 		if p.Kind == retained || p.Kind == retentionReviewed {
 			end, over := ended[p.Proposal]

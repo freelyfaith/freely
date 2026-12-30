@@ -46,7 +46,8 @@ type proof struct {
 	Scopes    map[string]Scope          `json:"scopes"`
 	Adoptions map[string]provenAdoption `json:"adoptions"`
 	Proposals map[string]Proposal       `json:"proposals"`
-	Authority authority                 `json:"authority"` // format 3 only
+	Blocks    *blockRecords             `json:"blocks"`    // from format 3 on
+	Authority authority                 `json:"authority"` // from format 3 on
 }
 
 type provenAdoption struct {
@@ -436,11 +437,11 @@ func checkClosure(raw any, b replayBundle, format string) {
 	exact(b.Artifacts, b.Manifest.Declared)
 	exact(b.Reviews, b.Manifest.Reviews)
 	if format != "1" {
-		checkEvidenceClosure(b.Independence, b.Manifest, format)
+		checkEvidenceClosure(b.Independence, b.Manifest, b.Findings, format)
 	}
 }
 
-func checkEvidenceClosure(e proof, m Manifest, format string) {
+func checkEvidenceClosure(e proof, m Manifest, inForce map[string]Finding, format string) {
 	referenced := func(condition bool) {
 		if !condition {
 			deny("unreferenced_frozen_dependency")
@@ -491,6 +492,30 @@ func checkEvidenceClosure(e proof, m Manifest, format string) {
 			}
 			needed = max(needed, record.Cut+1)
 		}
+		if format == "3" {
+			acts, lifted, position := []string{}, []string{}, map[Participation]int{}
+			for i, entry := range e.Log {
+				position[entry] = i
+			}
+			for _, h := range chain {
+				if did := e.Ancestry[h].Disposition; len(did) > 0 && did[0] != "adopt" {
+					acts = append(acts, h)
+					if !slices.Contains(e.Ancestry[m.Snapshot].Blockers, did[1]) {
+						lifted = append(lifted, did[1])
+					}
+				}
+			}
+			exact(e.Blocks.Cuts, acts)
+			exact(e.Blocks.Findings, lifted)
+			for _, h := range acts {
+				did := e.Ancestry[h].Disposition
+				finding, ok := e.Blocks.Findings[did[1]]
+				if !ok {
+					finding = at(inForce, did[1])
+				}
+				needed = max(needed, blockEnd(position, e.Blocks.Cuts[h], blockEntries(did, finding.Target)))
+			}
+		}
 	}
 	referenced(len(e.Log) <= needed)
 	authors := []string{}
@@ -513,7 +538,7 @@ func assuranceOf(format, expectedManifest string, b replayBundle) map[string]any
 		supplementary = append(supplementary, name)
 	}
 	independence := map[string]string{"1": "not_recorded", "2a": "rendering_reviews_only", "2": "rechecked",
-		"3": "rechecked"}
+		"3": "rechecked_with_recorded_block_acts"}
 	integrity := map[string]any{"status": "matches_expected_manifest_id",
 		"expected_manifest": expectedManifest, "release_format": format, "uncommitted_sections": uncommitted,
 		"unverified_supplementary": supplementary}

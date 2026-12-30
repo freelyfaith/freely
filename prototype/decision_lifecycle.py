@@ -656,7 +656,7 @@ class _Transitions:
     def relevant(self, h, artifact):
         """The entry a review lists for `h`, None if it lists none, or "unknown".
 
-        A finding no longer in force is not in the bundle. Whether raising or lifting
+        Format 2 leaves out a finding no longer in force. Whether raising or lifting
         it reached this artifact is known only where the scopes it can lie in settle it.
         """
         snap = self.evidence["ancestry"][h]
@@ -715,8 +715,63 @@ class _Transitions:
         return True
 
 
+def _block_entries(disposition, target):
+    """The log entries a block act writes, unless they stand there already."""
+    act, _, first, second, _ = disposition
+    return ([(target, first, "reported", "")] if act == "block" else
+            [(target, first, "block_disposed", ""), (target, second, "block_reviewed", "")])
+
+
+def _block_end(position, cut, entries):
+    """The log length after a block act made when it was `cut`; an entry already there is not repeated."""
+    return cut + sum(position.get(entry, cut) >= cut for entry in entries)
+
+
+def _check_recorded_blocks(evidence, blocks, chain, order, history, findings, refusal_code):
+    """Judge each block act by its finding and by the log as it stood (format 3).
+
+    The finding's ID, which the chain names, commits to the decision it concerned,
+    so nothing is inferred. Returns what _check_blocks does, and (depth, start, end)
+    for each act: the log had length `start` before it and `end` after.
+    """
+    scopes, cuts = evidence["scopes"], evidence["blocks"]["cuts"]
+    spans, wrote = [], set()
+    for depth, finding, act, first, second in sorted(
+            (depth, finding, *act) for finding, acts in blocks.items() for depth, *act in acts):
+        record, cut = findings[finding], cuts[order[depth]]
+        target, concerned = record["target"], set(record["occurrences"])
+        before = dict(chain[order[depth - 1]]["active"])
+        if act == "resolved_by_successor":
+            _require(any(target in history.ancestors(ref, cut) and concerned <= set(scopes[sid]["included"])
+                         for ref, sid in before.items()))
+        else:
+            covered = set(scopes[before[target]]["included"])
+            _require(concerned <= covered)
+            if act == "withdrawn":
+                _require(concerned == covered and target not in dict(chain[order[depth]]["active"]))
+        # Entries stand where the act was made, unless an earlier act had written the same.
+        entries = _block_entries(chain[order[depth]]["disposition"], target)
+        end = _block_end(history.position, cut, entries)
+        _require(end <= len(history.log) and history.log[cut:end] == [entry for entry in entries if entry not in wrote])
+        wrote.update(entries)
+        spans.append((depth, cut, end))
+        if act == "block":
+            _require(first == record["reviewer"])
+        elif (second in (first, record["reviewer"])
+                or history.disqualified(first, "block_disposition", (target,), cut)
+                or history.disqualified(second, "block_review", (target,), cut)):
+            raise Refusal(refusal_code)
+    _require(all(entry in wrote for entry in history.log
+                 if entry[2] in ("reported", "block_disposed", "block_reviewed")))
+    lifted = {}
+    for finding, acts in blocks.items():
+        before = dict(chain[order[acts[0][0] - 1]]["active"])
+        lifted[finding] = [scopes[before[findings[finding]["target"]]]], False  # the finding itself says what it covered
+    return lifted, spans
+
+
 def _check_blocks(blocks, chain, order, history, clock, findings, scopes, refusal_code):
-    """Each finding concerns one decision that fits everything done about it.
+    """Each finding concerns one decision that fits everything done about it (format 2).
 
     `blocks` maps a finding to its acts in order: (depth, act, first actor, second).
     A finding no longer in force is not in the bundle, so its decision is inferred:
@@ -822,6 +877,11 @@ def _check_independence(evidence, head, artifacts, omitted, review_ids, universe
     `artifacts` are the released ones, `omitted` the IDs a partial release discloses
     and `findings` those still in force. Returns what _valid_review_tiers needs.
     """
+    recorded = "blocks" in evidence  # from format 3: every block act's finding and log position
+    if recorded:
+        for fid, finding in evidence["blocks"]["findings"].items():
+            _require(digest(finding) == fid)
+        findings = {**evidence["blocks"]["findings"], **findings}
     proposals, scopes, adoptions = evidence["proposals"], evidence["scopes"], evidence["adoptions"]
     chain = _chain(evidence["ancestry"], head)
     order = list(reversed(chain))  # genesis first
@@ -932,12 +992,19 @@ def _check_independence(evidence, head, artifacts, omitted, review_ids, universe
             # What was selected was already recorded, or the adjudicator wrote it over others.
             _require(history.happened(ref, kind, when) if kind == "assessed" and reviewer == adjudicator
                      else history.before(ref, reviewer, kind, when))
+    spans = [(d, adoptions[order[d]]["cut"], adoptions[order[d]]["cut"] + 1) for d in adopted_at.values()]
+    if recorded:
+        lifted, acts = _check_recorded_blocks(evidence, blocks, chain, order, history, findings, decision_code)
+        for d, start, end in acts:
+            marks += [(d - 1, start), (d, end)]
+        spans += acts
     _require(all(history.whole(position) for _, position in marks))
     clock = _Clock(marks, len(order))
-    for d in adopted_at.values():  # the entry an adoption wrote divides before from after
-        _require((clock.since(d), clock.until(d)) == (adoptions[order[d]]["cut"], adoptions[order[d]]["cut"] + 1))
+    for d, start, end in spans:  # what an act wrote divides before from after
+        _require((clock.since(d), clock.until(d)) == (start, end))
 
-    lifted = _check_blocks(blocks, chain, order, history, clock, findings, scopes, decision_code)
+    if not recorded:
+        lifted = _check_blocks(blocks, chain, order, history, clock, findings, scopes, decision_code)
     for at, (ref, _, kind, _) in enumerate(history.log):
         if kind in ("retained", "retention_reviewed"):
             _require(clock.within(at, adopted_at[ref], ended.get(ref)))
@@ -995,7 +1062,7 @@ _ROLE = {"authored": "contributor", **dict.fromkeys(STEWARD_PARTICIPATION, "stew
 def _check_authority(evidence, artifacts, partial, lifted, code):
     """Refuse unless each judgment names a grant, frozen with it, that covered it.
 
-    `lifted` gives the scopes a finding can lie in. The grants are the ledger's own
+    `lifted` gives the scope each finding lay in. The grants are the ledger's own
     record of whom it let act: evidence for a synthetic exercise, not proof that
     anyone was appointed.
     """
@@ -1037,9 +1104,8 @@ def _check_authority(evidence, artifacts, partial, lifted, code):
     _check(all(len(acts.get(ref, ())) == 1 and covers(acts[ref][0], *act) for ref, act in counted.items()), code)
     for finding, made in blocks.items():
         _check(all(len(acts.get(h, ())) == len(who) for h, who in made), code)
-        # One decision the finding can have concerned accounts for everyone who acted on it.
-        _check(any(all(covers(gid, *actor, scope) for h, who in made for gid, actor in zip(acts[h], who))
-                   for scope in lifted[finding][0]), code)
+        scope, = lifted[finding][0]
+        _check(all(covers(gid, *actor, scope) for h, who in made for gid, actor in zip(acts[h], who)), code)
     _exact(grants, used)
 
 
@@ -1894,6 +1960,8 @@ class Ledger:
                 cuts[ref] = self._review_cuts.get(ref, everything)
                 ref = review.prior if review.tier < FULL else None
         ancestry, scopes, adoptions, head = {}, {}, {}, self.head
+        position = {entry: at for at, entry in enumerate(self._participation)}
+        blocks, ends = {"cuts": {}, "findings": {}}, []
         while head is not None:
             snap = self._snapshots[head]
             ancestry[head] = asdict(snap)
@@ -1905,8 +1973,15 @@ class Ledger:
                 record = self._adoptions.get(head, {"cut": everything, "adjudications": {}})
                 adoptions[head] = {**record, "plan": asdict(self._plans[plan_id]),
                                    "materiality": asdict(self._materiality[materiality_id])}
+            elif snap.disposition:
+                finding = snap.disposition[1]
+                record, cut = self._findings[finding], self._block_cuts.get(head, everything)
+                blocks["cuts"][head] = cut
+                if finding not in self._snapshots[self.head].blockers:  # those are in the bundle itself
+                    blocks["findings"][finding] = asdict(record)
+                ends.append(_block_end(position, cut, _block_entries(snap.disposition, record.target)))
             head = snap.predecessor
-        log = self._participation[:max([*cuts.values(), *(a["cut"] + 1 for a in adoptions.values())])]
+        log = self._participation[:max([*cuts.values(), *(a["cut"] + 1 for a in adoptions.values()), *ends])]
         payloads = self._payloads()
         acts = [*scopes, *reviews, *(ancestry[h]["disposition"][2] for h in adoptions),
                 *(h for h, snap in ancestry.items() if snap["disposition"] and h not in adoptions),
@@ -1923,7 +1998,7 @@ class Ledger:
                      "acts": {ref: [named(g) for g in self._act_grants.get(ref, ())] for ref in acts},
                      "grants": grants}
         return {"log": log, "cuts": cuts, "reviews": reviews, "ancestry": ancestry,
-                "scopes": scopes, "adoptions": adoptions, "authority": authority,
+                "scopes": scopes, "adoptions": adoptions, "blocks": blocks, "authority": authority,
                 "proposals": {r: payloads[r] for r, _, kind, _ in log if kind == "authored"}}
 
     def _profile_record(self, name, snapshot):
@@ -2031,11 +2106,7 @@ class Ledger:
         return ref
 
     def _recheck(self, evidence, artifacts, omitted, counted, findings, partial):
-        """The rules replay will apply, over the evidence as it is about to be frozen.
-
-        Then each lift, by what only the ledger knows: the frozen log may end before
-        it, and does not say which decision a lifted finding concerned.
-        """
+        """The rules replay will apply, over the evidence as it is about to be frozen."""
         evidence, artifacts, universes, findings, partial = json.loads(
             encoded([evidence, artifacts, self.universes, findings, asdict(partial) if partial else None]))
         try:
@@ -2048,21 +2119,7 @@ class Ledger:
             raise Refusal("invalid_historical_independence") from exc
         if not valid:
             raise Refusal("invalid_release_review")
-        for h, snap in evidence["ancestry"].items():
-            if snap["disposition"] and snap["disposition"][0] not in ("adopt", "block"):
-                self._recheck_lift(h, *snap["disposition"][1:4])
         _check_authority(evidence, artifacts, partial, transitions.lifted, "judgment_authority_not_recorded")
-
-    def _recheck_lift(self, head, finding_id, steward, reviewer):
-        """Judge a lift by its finding's own decision and the whole log as it stood."""
-        finding = self._findings[finding_id]
-        log = self._participation[:self._block_cuts.get(head, len(self._participation))]
-        proposals = {ref: asdict(self._proposals[ref]) for ref, _, kind, _ in log if kind == "authored"}
-        subjects = _family(proposals, log, finding.target)
-        if (independence(steward, "block_disposition", subjects, log)
-                or independence(reviewer, "block_review", subjects, log,
-                                (("reporter", finding.reviewer), ("disposing_steward", steward)))):
-            raise Refusal("independent_governing_judgment_required")
 
     def export_release(self, manifest_id):
         if manifest_id not in self._frozen:
@@ -2088,7 +2145,7 @@ _FORMAT_1 = frozenset({"snapshot", "profile", "source", "declared", "reviews", "
 _FORMAT_2 = _FORMAT_1 | {"independence"}
 _FORMAT_3 = _FORMAT_2 | {"format", "profiles"}
 _INDEPENDENCE_ASSURANCE = {"1": "not_recorded", "2a": "rendering_reviews_only", "2": "rechecked",
-                           "3": "rechecked"}
+                           "3": "rechecked_with_recorded_block_acts"}
 
 
 # A shape is str, int, bool or object (anything); ("opt", shape), ("list", shape),
@@ -2131,7 +2188,8 @@ _EVIDENCE = {"log": _LOG, "cuts": ("map", int), "reviews": ("map", _REVIEW),
              "ancestry": ("map", _SNAPSHOT), "scopes": ("map", _SCOPE), "proposals": ("map", _PROPOSAL),
              "adoptions": ("map", {"cut": int, "adjudications": ("map", ("tuple", str, int)),
                                    "plan": _PLAN, "materiality": _MATERIALITY})}
-_EVIDENCE_3 = {**_EVIDENCE, "authority": {"log": _STRINGS, "acts": ("map", _STRINGS), "grants": ("map", _GRANT)}}
+_EVIDENCE_3 = {**_EVIDENCE, "blocks": {"cuts": ("map", int), "findings": ("map", _FINDING)},
+               "authority": {"log": _STRINGS, "acts": ("map", _STRINGS), "grants": ("map", _GRANT)}}
 
 
 def _bundle_shape(release_format):
@@ -2341,10 +2399,10 @@ def _check_closure(b, active, release_format):
                           ("artifacts", m["declared"]), ("reviews", m["reviews"])):
         _exact(b[section], refs)
     if release_format != "1":
-        _check_evidence_closure(b["independence"], m, release_format)
+        _check_evidence_closure(b["independence"], m, b["findings"], release_format)
 
 
-def _check_evidence_closure(e, m, release_format):
+def _check_evidence_closure(e, m, in_force, release_format):
     reviews = set()
     for ref in m["reviews"]:
         while ref is not None and ref not in reviews:
@@ -2370,6 +2428,14 @@ def _check_evidence_closure(e, m, release_format):
             _check(set(record["adjudications"]) <= {record["plan"]["scope"], snap["disposition"][2]},
                    "unreferenced_frozen_dependency")
             needed.append(record["cut"] + 1)
+        if release_format == "3":
+            acts = {h: snap["disposition"] for h, snap in chain.items() if snap["disposition"] and h not in adopted}
+            findings, position = e["blocks"]["findings"], {tuple(entry): at for at, entry in enumerate(e["log"])}
+            _exact(e["blocks"]["cuts"], acts)
+            _exact(findings, {did[1] for did in acts.values()} - set(chain[m["snapshot"]]["blockers"]))
+            for h, did in acts.items():
+                finding = findings.get(did[1]) or in_force[did[1]]
+                needed.append(_block_end(position, e["blocks"]["cuts"][h], _block_entries(did, finding["target"])))
     _check(len(e["log"]) <= max(needed, default=0), "unreferenced_frozen_dependency")
     _exact(e["proposals"], {r for r, _, kind, _ in e["log"] if kind == "authored"})
 

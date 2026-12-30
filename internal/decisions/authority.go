@@ -106,33 +106,9 @@ func (l *Ledger) authorityEvidence(e evidence, partial string) (authority, error
 	return out, nil
 }
 
-// recheckLift judges a lift by its finding's own decision and the whole log as it
-// stood. The frozen log may end before it, and does not say which decision a
-// lifted finding concerned.
-func (l *Ledger) recheckLift(head string) error {
-	d := l.snapshots[head].Disposition
-	finding, steward, reviewer := l.findings[d[1]], d[2], d[3]
-	log := l.participation
-	if cut, known := l.blockCuts[head]; known {
-		log = log[:min(cut, len(log))]
-	}
-	proposals := map[string]Proposal{}
-	for _, p := range log {
-		if p.Kind == authored {
-			proposals[p.Proposal] = l.proposals[p.Proposal]
-		}
-	}
-	subjects := familyOf(proposals, log, finding.Target)
-	if disqualified(log, steward, "block_disposition", subjects) ||
-		disqualified(log, reviewer, "block_review", subjects, party{reporter, finding.Reviewer}, party{disposingSteward, steward}) {
-		return refuse("independent_governing_judgment_required")
-	}
-	return nil
-}
-
 // checkAuthority refuses unless each judgment names a grant, frozen with it, that
-// covered it. partial is the partial authorization's ID, or empty, and lifted says
-// where each finding can have lain.
+// covered it. partialID is the partial authorization's ID, or empty, and lifted says
+// where each finding lay.
 func checkAuthority(raw any, e proof, artifacts map[string]Artifact, partialID string, partial *PartialScope,
 	lifted map[string]place, code string) {
 	check := func(condition bool) {
@@ -208,17 +184,12 @@ func checkAuthority(raw any, e proof, artifacts map[string]Artifact, partialID s
 		for _, b := range steps {
 			check(len(acts[b.head]) == len(b.who))
 		}
-		// One decision the finding can have concerned accounts for everyone who acted on it.
-		check(slices.ContainsFunc(lifted[finding].scopes, func(s Scope) bool {
-			for _, b := range steps {
-				for i, who := range b.who {
-					if !covers(acts[b.head][i], who, s.Profile, s.Source) {
-						return false
-					}
-				}
+		lay := lifted[finding].scopes[0]
+		for _, b := range steps {
+			for i, who := range b.who {
+				check(covers(acts[b.head][i], who, lay.Profile, lay.Source))
 			}
-			return true
-		}))
+		}
 	}
 	exact(grants, keys(used))
 }

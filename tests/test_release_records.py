@@ -50,6 +50,9 @@ def rebuilt(b):
         s["proposal_digest"] = proposals[s["proposal"]]
         new[sid] = digest(s)
     scopes = {new[sid]: s for sid, s in e["scopes"].items()}
+    current = "format" in m
+    if current:
+        new.update({fid: digest(f) for fid, f in e["blocks"]["findings"].items()})
     ancestry, adoptions, reviews, cuts, left = {}, {}, {}, {}, dict(e["reviews"])
     for old in snapshots(b):
         snap = renamed(e["ancestry"][old], new)
@@ -81,9 +84,24 @@ def rebuilt(b):
     if b["partial"]:
         b["partial"] = renamed(b["partial"], new)
         m["partial_scope"] = digest(b["partial"])
+    if not current:
+        return b
+    e["blocks"] = renamed(e["blocks"], new)
     for name, record in b["profiles"].items():
         record["decisions"] = [list(x) for x in _profile_decisions(name, dict(snap["active"]), b["proposals"])]
     return authorized(b)
+
+
+def as_format_2(frozen):
+    """The same release as format 2 froze it: no grants, no block positions, no lifted findings,
+    and no log beyond the last review or adoption counted."""
+    b = json.loads(frozen)
+    e, m = b["independence"], b["manifest"]
+    del e["authority"], e["blocks"], m["format"], m["profiles"]
+    b["profiles"] = sorted(b["profiles"])
+    del e["log"][max([*e["cuts"].values(), *(a["cut"] + 1 for a in e["adoptions"].values())]):]
+    e["proposals"] = {x[0]: e["proposals"][x[0]] for x in e["log"] if x[2] == "authored"}
+    return readdressed(b)[0]
 
 
 STEWARD_KINDS = ("adopted", "retained", "block_disposed", "reopen_authorized")
@@ -147,6 +165,8 @@ def without(b, *gone):
 
     e["log"] = [e["log"][i] for i in keep]
     e["cuts"] = {k: moved(v) for k, v in e["cuts"].items()}
+    if "blocks" in e:
+        e["blocks"]["cuts"] = {k: moved(v) for k, v in e["blocks"]["cuts"].items()}
     for a in e["adoptions"].values():
         a["cut"] = moved(a["cut"])
         a["adjudications"] = {k: [who, moved(at)] for k, (who, at) in a["adjudications"].items()}
@@ -155,7 +175,8 @@ def without(b, *gone):
 def inserted(b, at, *entries):
     e, n = b["independence"], len(entries)
     e["log"][at:at] = [list(x) for x in entries]
-    e["cuts"] = {k: v + n * (v >= at) for k, v in e["cuts"].items()}
+    for table in (e["cuts"], *([e["blocks"]["cuts"]] if "blocks" in e else [])):
+        table.update({k: v + n * (v >= at) for k, v in table.items()})
     for a in e["adoptions"].values():
         a["cut"] += n * (a["cut"] >= at)
         a["adjudications"] = {k: [who, p + n * (p >= at)] for k, (who, p) in a["adjudications"].items()}
@@ -165,9 +186,47 @@ def reordered(b, log):
     """Replace the log by a permutation; adoptions follow their entries."""
     e = b["independence"]
     assert sorted(log) == sorted(e["log"])
-    e["log"] = log
+    old, e["log"] = e["log"], log
+    for h, at in e.get("blocks", {"cuts": {}})["cuts"].items():
+        kind, _, first, *_ = e["ancestry"][h]["disposition"]
+        if at < len(old) and old[at][1:3] == [first, "reported" if kind == "block" else "block_disposed"]:
+            e["blocks"]["cuts"][h] = log.index(old[at])
     for h, a in e["adoptions"].items():
         a["cut"] = log.index([a["plan"]["proposal"], e["ancestry"][h]["disposition"][3], "adopted", ""])
+
+
+def relogged(b):
+    """Write the log entries of every block act and name each reporter as its ledger would have, after changing who acted."""
+    e = b["independence"]
+    if "blocks" not in e:
+        return
+    order, found = snapshots(b), {**b["findings"], **e["blocks"]["findings"]}
+    kept = [i for i, x in enumerate(e["log"]) if x[2] not in ("reported", "block_disposed", "block_reviewed")]
+    wrote, seen, base = {}, [], [e["log"][i] for i in kept]
+    for h in order:
+        if h in e["blocks"]["cuts"]:
+            kind, finding, first, second, _ = e["ancestry"][h]["disposition"]
+            on = found[finding]["target"]
+            if kind == "block":
+                found[finding]["reviewer"] = first
+            entries = ([[on, first, "reported", ""]] if kind == "block" else
+                       [[on, first, "block_disposed", ""], [on, second, "block_reviewed", ""]])
+            wrote[h] = [x for x in entries if x not in seen]
+            seen += wrote[h]
+
+    def moved(at, depth):
+        return sum(i < at for i in kept) + sum(len(wrote.get(h, ())) for h in order[:depth])
+    places = {h: moved(at, order.index(h)) for h, at in e["blocks"]["cuts"].items()}
+    e["cuts"] = {rid: moved(at, order.index(e["reviews"][rid]["snapshot"]) + 1) for rid, at in e["cuts"].items()}
+    for h, a in e["adoptions"].items():
+        a["cut"] = moved(a["cut"], order.index(h))
+    settled = [(a, k, e["log"][at]) for a in e["adoptions"].values() for k, (_, at) in a["adjudications"].items()]
+    for h in order:  # earlier acts first, so each place is already right
+        if h in places:
+            base[places[h]:places[h]] = wrote[h]
+    e["log"], e["blocks"]["cuts"] = base, places
+    for a, k, entry in settled:
+        a["adjudications"][k][1] = base.index(entry)
 
 
 def refound(b, **changes):
@@ -455,12 +514,14 @@ def lifts_beside(undivided=False, counted_after=True, unclear=False, free="stew2
     return exported(l, refs)
 
 
-def lifts_late_beside(value):
-    """After everything counted, stew2 lifts a finding on D@1. R2 had scoped D@9 on the same rule."""
+def lifts_late_beside(value, scoper=R2, distinct=False):
+    """After everything counted, stew2 lifts a finding on D@1. `scoper` had scoped D@9 on the same rule."""
     l = world(*RENDERS, *STEWARD2)
     adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
-    adopt(l, proposal("D@9", value), ("unrelated",), scoper=R2, assessor=R3)
+    adopt(l, proposal("D@9", value), ("unrelated",), scoper=scoper, assessor=R3)
     refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    if distinct:
+        l.determine_distinct("D@1", "D@9", R6, "synthetic")
     l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
     return exported(l, refs)
 
@@ -479,7 +540,7 @@ def world_authored_by(actor):
 
 
 def on_two_profiles():
-    """After everything counted, a finding on D@1 is lifted; Q@1, in force on Q, would fit it too."""
+    """After everything counted, a finding on D@1 is lifted while Q@1 is in force on Q."""
     l = world(*RENDERS)
     adopt(l, proposal("Q@1", profile="Q"), scoper=R1, assessor=R3)
     adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
@@ -736,9 +797,156 @@ def authority_cases(case):
         regrant(b, act(lift), profiles=["P"])
         regrant(b, act(lift, 1), profiles=["Q"])
     case("a_lift_by_people_appointed_to_different_profiles", UNHELD, frozen, late=one_each)
-    for profile in ("P", "Q"):
-        case("control_a_lift_by_people_appointed_to_" + profile, None, frozen,
+    for profile, code in (("P", None), ("Q", UNHELD)):  # the finding was on P
+        case(("control_" if code is None else "") + "a_lift_by_people_appointed_to_" + profile, code, frozen,
              late=lambda b, profile=profile: [regrant(b, slot, profiles=[profile]) for slot in (act(lift), act(lift, 1))])
+
+
+def narrowed():
+    """A finding on `unrelated` is resolved by D@2, which no longer covers g1 as D@1 did."""
+    l = world(*RENDERS)
+    adopt(l, proposal("D@1"), ("g1", "unrelated"), scoper=R1, assessor=R3)
+    finding = l.report_block("D@1", ["unrelated"], R5, "synthetic", l.head)
+    successor(l, "D@2", "B", "D@1", ("unrelated",), scoper=R1, assessor=R3)
+    l.resolve_block(finding, "steward", R4, "synthetic", l.head, "resolved_by_successor")
+    return exported(l)
+
+
+def one_of_two_withdrawn():
+    """D@1 and E@1 are both on `unrelated`; a finding on D@1 withdraws it."""
+    l = world(*RENDERS)
+    adopt(l, proposal("E@1", rule="other"), ("unrelated",), scoper=R1, assessor=R3)
+    adopt(l, proposal("D@1"), ("unrelated",), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@1", ["unrelated"], R5, "synthetic", l.head), "steward", R4, "synthetic", l.head,
+                    "withdrawn")
+    return partial(l)
+
+
+def lifted_again_by(*people):
+    """Blocks on D@1 are lifted by each (steward, reviewer) in turn; before the last, someone writes D@9."""
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    for n, (steward, reviewer) in enumerate(people):
+        if n == len(people) - 1:
+            l.propose(proposal("D@9", "Z"))
+        l.resolve_block(l.report_block("D@1", ["g1"], R2, f"synthetic {n}", l.head), steward, reviewer,
+                        "synthetic", l.head)
+    return exported(l)
+
+
+def block_cases(case):
+    """Format 3 records where each block act stands and the finding it was about (T45)."""
+    def act(b, kind, last=False):
+        found = [h for h in snapshots(b) if b["independence"]["ancestry"][h]["disposition"][:1] == [kind]]
+        return found[-1 if last else 0]
+
+    def at(kind, change, last=False):
+        def edit(b):
+            cuts, h = b["independence"]["blocks"]["cuts"], act(b, kind, last)
+            cuts[h] = change(cuts[h], b)
+        return edit
+
+    def recorded(b):
+        (fid, finding), = b["independence"]["blocks"]["findings"].items()
+        return fid, finding
+
+    frozen = lifts_late_beside("Z", "stew2", distinct=True)
+    case("control_a_late_lift_beside_a_proposal_found_distinct", None, frozen)
+
+    def found_distinct_since(b):
+        log = b["independence"]["log"]
+        pair = [x for x in log if x[2] == "distinguished"]
+        first = log.index(pair[0])
+        for x in pair:
+            log.remove(x)
+        log += pair
+        cuts = b["independence"]["blocks"]["cuts"]
+        cuts.update({h: n - 2 for h, n in cuts.items() if n > first})
+    case("a_late_lift_beside_a_proposal_found_distinct_since", DECISION, frozen, found_distinct_since)
+    def said_to_follow_it(b):
+        """It claims to have been made after the distinction, though its entries stand before."""
+        found_distinct_since(b)
+        cuts = b["independence"]["blocks"]["cuts"]
+        cuts[act(b, "retained")] = len(b["independence"]["log"])
+    case("a_late_lift_is_said_to_follow_the_distinction", DECISION, frozen, said_to_follow_it)
+    case("a_late_lift_beside_a_proposal_never_found_distinct", DECISION, frozen,
+         lambda b: without(b, ("D@1", R6, "distinguished"), ("D@9", R6, "distinguished")))
+
+    frozen = lifts_late_beside("Z")
+    for kind in ("block", "retained"):
+        for name, change in (("early", lambda n, b: n - 1), ("late", lambda n, b: n + 1), ("first", lambda n, b: 0),
+                             ("beyond_the_log", lambda n, b: len(b["independence"]["log"]) + 1)):
+            case(f"a_{kind}_stands_{name}", EVIDENCE, frozen, at(kind, change))
+    case("a_repeated_lift_stands_before_the_block_it_lifts", EVIDENCE, raised_again(),
+         at("retained", lambda n, b: b["independence"]["blocks"]["cuts"][act(b, "block")], last=True))
+    case("a_repeated_lift_stands_after_what_followed", EVIDENCE, around_a_block(again=True),
+         at("retained", lambda n, b: n + 1, last=True))
+    case("a_lift_is_logged_the_wrong_way_round", EVIDENCE, frozen, lambda b: b["independence"]["log"].insert(
+        -1, b["independence"]["log"].pop()))
+    case("a_block_act_was_never_logged", EVIDENCE, frozen, lambda b: b["independence"]["log"].pop())
+    case("a_block_entry_no_act_wrote", EVIDENCE, frozen, lambda b: inserted(
+        b, b["independence"]["blocks"]["cuts"][act(b, "block")], ("D@9", R4, "reported", "")))
+    case("a_log_runs_past_the_last_block_act", UNREFERENCED, frozen, lambda b: (
+        b["independence"]["log"].append(["D@7", "agent", "authored", ""]),
+        b["independence"]["proposals"].update({"D@7": dict(b["independence"]["proposals"]["D@1"], ref="D@7")})))
+
+    two = lifts_under_two_rules()
+
+    def about(ref):
+        def edit(b):
+            recorded(b)[1].update(target=ref, proposal_digest=digest(b["independence"]["proposals"][ref]))
+        return edit
+    case("control_a_finding_is_about_what_it_was_about", None, two, about("D@1"))
+    case("a_finding_is_said_to_concern_another_decision", EVIDENCE, two, about("E@1"))
+    for field, value in (("occurrences", ["g1", "unrelated"]), ("occurrences", []), ("proposal_digest", "x"),
+                         ("profile", "Q"), ("reviewer", "nobody")):
+        case(f"a_lifted_finding_misstates_its_{field}_{len(value)}", EVIDENCE, two,
+             lambda b, field=field, value=value: recorded(b)[1].update({field: value}))
+    case("a_lifted_finding_is_not_the_one_its_digest_names", EVIDENCE, two,
+         late=lambda b: recorded(b)[1].update(reason="x"))
+    case("a_lifted_finding_is_missing", EVIDENCE, two, late=lambda b: b["independence"]["blocks"]["findings"].clear())
+    case("a_block_position_is_missing", EVIDENCE, two,
+         late=lambda b: b["independence"]["blocks"]["cuts"].pop(act(b, "retained")))
+    case("a_release_records_no_block_acts", "invalid_or_missing_frozen_dependency", two,
+         late=lambda b: b["independence"].pop("blocks"))
+    case("a_block_position_nothing_made", UNREFERENCED, two,
+         late=lambda b: b["independence"]["blocks"]["cuts"].update(unknown=0))
+
+    def unraised(b):
+        finding = dict(recorded(b)[1], reason="never raised")
+        b["independence"]["blocks"]["findings"][digest(finding)] = finding
+    case("a_finding_nobody_raised", UNREFERENCED, two, late=unraised)
+    case("a_finding_in_force_is_recorded_twice", UNREFERENCED, in_force(),
+         late=lambda b: b["independence"]["blocks"]["findings"].update(b["findings"]))
+
+    frozen = narrowed()
+    case("control_a_narrower_successor_resolves_what_it_covers", None, frozen)
+    case("a_successor_resolves_what_it_does_not_cover", EVIDENCE, frozen,
+         lambda b: recorded(b)[1].update(occurrences=["g1", "unrelated"]))
+
+    def other_withdrawn(b):
+        """The finding is on D@1, but E@1 is what stops being in force."""
+        order, ancestry = snapshots(b), b["independence"]["ancestry"]
+        ancestry[order[-1]]["active"] = [x for x in ancestry[order[-2]]["active"] if x[0] == "D@1"]
+    case("a_withdrawal_removes_another_decision", EVIDENCE, one_of_two_withdrawn(), other_withdrawn)
+
+    frozen = lifted_again_by(("steward", R4), ("stew2", R5), ("stew2", R4))
+    case("control_three_lifts", None, frozen)
+
+    def alone(b):
+        """Each half of the last lift has a second person in the log, from another lift."""
+        b["independence"]["ancestry"][act(b, "retained", last=True)]["disposition"][3] = "stew2"
+        relogged(b)
+    case("a_block_is_lifted_by_one_person", DECISION, frozen, alone)
+
+    def written_by_the_reviewer(b):
+        rename(b, "D@9", "agent", "authored", R4)
+        b["independence"]["proposals"]["D@9"]["author"] = R4
+    case("a_reviewer_of_an_earlier_lift_has_since_written_a_sibling", DECISION, frozen, written_by_the_reviewer)
+    case("a_review_stands_between_the_entries_of_a_lift", EVIDENCE, blocked(), lambda b: b["independence"][
+        "cuts"].update(dict.fromkeys(b["independence"]["cuts"], len(b["independence"]["log"]) - 1)))
+    case("a_successor_resolves_a_finding_on_itself", EVIDENCE, blocked(), lambda b: b["independence"]["ancestry"][
+        act(b, "retained")]["disposition"].__setitem__(0, "resolved_by_successor"))
 
 
 def cases():
@@ -749,7 +957,14 @@ def cases():
         """`late` is applied after re-addressing: only the direct commitments follow it."""
         out.append((name, code, frozen, edits, late))
 
+    def both(name, code, frozen, *edits, earlier=...):
+        """The case, and the same in format 2, which has to infer what format 3 records."""
+        case(name, code, frozen, *edits)
+        was = code if earlier is ... else earlier
+        case(("format_2_" if was == code else "limit_format_2_") + name, was, as_format_2(frozen), *edits)
+
     authority_cases(case)
+    block_cases(case)
     # Supersession: the parent is on record, on the same rule, and had taken effect.
     _, frozen = superseded()
     case("control_superseded_participant", REVIEW, frozen, by_reviewer)
@@ -1037,42 +1252,44 @@ def cases():
     frozen = in_force()
     for field, value in (("proposal_digest", "x"), ("profile", "Q"), ("source", "xy"), ("occurrences", ["unrelated", "unrelated"]),
                          ("occurrences", []), ("occurrences", ["elsewhere"]), ("reviewer", "nobody")):
-        case(f"a_finding_misstates_its_{field}_{len(value)}", EVIDENCE, frozen,
+        both(f"a_finding_misstates_its_{field}_{len(value)}", EVIDENCE, frozen,
              lambda b, field=field, value=value: refound(b, **{field: value}))
     frozen = still_withdrawn()
-    case("control_still_withdrawn", None, frozen)
-    case("a_withdrawal_needs_a_finding_on_the_whole_scope", EVIDENCE, frozen, whole_scope_widened)
+    both("control_still_withdrawn", None, frozen)
+    both("a_withdrawal_needs_a_finding_on_the_whole_scope", EVIDENCE, frozen, whole_scope_widened)
     frozen = raised_again()
-    case("control_raised_again", None, frozen)
+    both("control_raised_again", None, frozen)
 
     def second_reporter(b):
         again = [s for s in b["independence"]["ancestry"].values() if s["disposition"][:1] == ["block"]]
         again = max(again, key=lambda s: snapshots(b).index(digest(s)))
         again["disposition"][2] = R4
         inserted(b, len(b["independence"]["log"]), ("D@1", R4, "reported", ""))
-    case("a_finding_raised_again_has_another_reporter", EVIDENCE, frozen, second_reporter)
+    both("a_finding_raised_again_has_another_reporter", EVIDENCE, frozen, second_reporter)
     frozen = two_findings()
-    case("control_two_findings", None, frozen)
+    both("control_two_findings", None, frozen)
 
     def own_finding(b):
         """R4 reported one of the two findings; let R4 lift that one."""
         lifts = [s for s in b["independence"]["ancestry"].values() if s["disposition"][:1] == ["retained"]]
         by = {s["disposition"][3]: s["disposition"] for s in lifts}
         by[R4][3], by[R5][3] = R5, R4
-    case("A11_a_block_is_lifted_by_its_reporter_who_also_lifted_another", DECISION, frozen, own_finding)
+        relogged(b)
+    both("A11_a_block_is_lifted_by_its_reporter_who_also_lifted_another", DECISION, frozen, own_finding)
 
     def reported_by_stew2(b):
         rename(b, "D@1", R3, "reported", "stew2")
         for s in b["independence"]["ancestry"].values():
             if s["disposition"][:1] == ["block"] and s["disposition"][2] == R3:
                 s["disposition"][2] = "stew2"
+        relogged(b)
     for name, frozen in (("later_recorded", lifted_twice(True)), ("nothing_recorded_after", lifted_twice(False))):
-        case("control_steward_took_no_part_" + name, None, frozen)
-        case("A11_a_steward_who_took_part_since_lifts_again_" + name, DECISION, frozen, reported_by_stew2)
-        # With nothing recorded after, a distinction of D@9 from D@1 made since would not be either.
-        case("A11_a_steward_who_judged_a_sibling_since_lifts_again_" + name,
-             DECISION if name == "later_recorded" else None, frozen,
-             lambda b: rename(b, "D@9", R3, "scoped", "stew2"))
+        both("control_steward_took_no_part_" + name, None, frozen)
+        both("A11_a_steward_who_took_part_since_lifts_again_" + name, DECISION, frozen, reported_by_stew2)
+        both("A11_a_steward_who_judged_a_sibling_since_lifts_again_" + name, DECISION, frozen,
+             lambda b: rename(b, "D@9", R3, "scoped", "stew2"),
+             # Format 2 cannot show whether D@9 had been distinguished from D@1 by then.
+             earlier=DECISION if name == "later_recorded" else None)
 
     def by_stew2(b):
         """stew2 did what R2 did about findings."""
@@ -1082,30 +1299,29 @@ def cases():
         for x in b["independence"]["log"]:
             if x[1] == R2 and x[2] in ("reported", "block_reviewed"):
                 x[1] = "stew2"
+        relogged(b)
 
     for name in STEWARD_LIFTS:
         frozen = exported(*steward_lifts(name, R2))
-        case("control_" + name, None, frozen)
-        case("A11_a_steward_lifts_" + name, DECISION, frozen, by_stew2)
-    for name, code, value in (("the_same_value", DECISION, "A"), ("the_same_value_respaced", DECISION, "  A "),
-                              ("another_value", None, "Z")):  # a limit: a distinction made since would not show
+        both("control_" + name, None, frozen)
+        both("A11_a_steward_lifts_" + name, DECISION, frozen, by_stew2)
+    for name, value in (("the_same_value", "A"), ("the_same_value_respaced", "  A "), ("another_value", "Z")):
         frozen = lifts_late_beside(value)
-        case("control_late_lift_beside_" + name, None, frozen)
-        case(("limit" if code is None else "A11") + "_a_steward_lifts_late_beside_a_sibling_it_scoped_of_" + name,
-             code, frozen, lambda b: (rename(b, "D@9", R2, "scoped", "stew2"),
+        both("control_late_lift_beside_" + name, None, frozen)
+        both("A11_a_steward_lifts_late_beside_a_sibling_it_scoped_of_" + name, DECISION, frozen, lambda b: (rename(b, "D@9", R2, "scoped", "stew2"),
                                       b["independence"]["scopes"][adoption(b, "D@9")[1]["plan"]["scope"]].update(
-                                          reviewer="stew2")))
-    case("control_a_steward_who_reported_under_another_rule", None, lifts_elsewhere())
-    case("control_a_steward_who_may_have_reported_under_another_rule", None, lifts_beside(unclear=True))
-    case("control_a_steward_who_reported_on_a_distinct_proposal", None, lifts_beside())
-    case("A11_a_steward_lifts_its_own_finding_whichever_decision_it_concerned", DECISION,
+                                          reviewer="stew2")),
+             earlier=None if value == "Z" else DECISION)
+    both("control_a_steward_who_reported_under_another_rule", None, lifts_elsewhere())
+    both("control_a_steward_who_may_have_reported_under_another_rule", None, lifts_beside(unclear=True))
+    both("control_a_steward_who_reported_on_a_distinct_proposal", None, lifts_beside())
+    both("A11_a_steward_lifts_its_own_finding_whichever_decision_it_concerned", DECISION,
          lifts_under_two_rules(), by_stew2)
-    case("control_a_steward_who_reports_after_lifting", None, reports_after_lifting())
-    case("A11_a_steward_lifts_beside_a_sibling_it_reported", DECISION, lifts_beside(undivided=True, free=R2), by_stew2)
-    # The two may have been determined distinct since the last counted position.
-    case("limit_a_sibling_reported_after_everything_counted", None,
-         lifts_beside(undivided=True, counted_after=False, free=R2), by_stew2)
-    case("A11_a_steward_lifts_for_the_ancestor_of_what_it_reported", DECISION, lifts_for_the_ancestor(), by_stew2)
+    both("control_a_steward_who_reports_after_lifting", None, reports_after_lifting())
+    both("A11_a_steward_lifts_beside_a_sibling_it_reported", DECISION, lifts_beside(undivided=True, free=R2), by_stew2)
+    both("A11_a_sibling_reported_after_everything_counted", DECISION,
+         lifts_beside(undivided=True, counted_after=False, free=R2), by_stew2, earlier=None)
+    both("A11_a_steward_lifts_for_the_ancestor_of_what_it_reported", DECISION, lifts_for_the_ancestor(), by_stew2)
 
     frozen = undeclared()
     case("control_an_artifact_left_out_is_disclosed", None, frozen)
@@ -1115,18 +1331,18 @@ def cases():
     case("a_full_release_leaves_out_an_artifact_a_plan_names", EVIDENCE, frozen, undisclosed)
 
     prior, prior_record, prior_cut, frozen = blocked_since_reviewed()
-    case("control_blocked_since_reviewed", None, frozen)
+    both("control_blocked_since_reviewed", None, frozen)
 
     def only_the_change(b, **changes):
         h = adoption(b, "D@2")[0]
         by_reviewer(b, "rendering-reviewer", transitions=[
             [h, *b["independence"]["ancestry"][h]["disposition"][1:3]]], **changes)
-    case("A13_a_full_review_passes_over_a_lifted_block_on_its_only_occurrence", EVIDENCE, frozen, only_the_change)
+    both("A13_a_full_review_passes_over_a_lifted_block_on_its_only_occurrence", EVIDENCE, frozen, only_the_change)
 
     def targeted_past_it(b):
         b["independence"]["reviews"][prior], b["independence"]["cuts"][prior] = prior_record, prior_cut
         only_the_change(b, tier=TARGETED)
-    case("A13_a_targeted_review_passes_over_a_lifted_block_on_its_only_occurrence", CHAIN, frozen, targeted_past_it)
+    both("A13_a_targeted_review_passes_over_a_lifted_block_on_its_only_occurrence", CHAIN, frozen, targeted_past_it)
 
     # The chain, transition by transition.
     def mid(change):
@@ -1347,7 +1563,7 @@ def forged(frozen, edits, late=None):
     b = json.loads(frozen)
     for edit in edits:
         edit(b)
-    b = rebuilt(b) if "format" in b["manifest"] else rekeyed_2a(b)
+    b = rekeyed_2a(b) if "governed" in b["independence"] else rebuilt(b)
     if late:
         late(b)
     return readdressed(b)
@@ -1497,6 +1713,14 @@ class ReleaseRecordTests(unittest.TestCase):
         for frozen in {frozen for _, _, frozen, _, _ in cases()}:
             self.assertEqual(forged(frozen, ())[0], frozen)
 
+    def test_T44_writing_the_block_entries_again_changes_nothing(self):
+        for name, code, frozen, _, _ in cases():
+            b = json.loads(frozen)
+            if "format" in b["manifest"]:
+                with self.subTest(name):
+                    relogged(b)
+                    self.assertEqual(encoded(b), frozen)
+
     def test_T44_the_vectors_go_reads_are_these_cases(self):
         self.assertEqual(json.loads(VECTORS.read_text()), vectors())
 
@@ -1581,16 +1805,18 @@ class ReleaseRecordTests(unittest.TestCase):
         m = l.compile_candidate(l.head, "P", S, ["P:both"], [rid], "release-custodian", partial_scope=part)
         replay_frozen(l.export_release(m), m)
 
-    def test_T44_control_acts_after_everything_counted_are_not_in_the_log(self):
+    def test_T44_control_acts_after_everything_counted(self):
+        """The log runs to the last block act, and no further."""
         l = world()
         adopt(l, proposal("D@1"))
         refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
         adopt(l, proposal("D@2", rule="other"), ("unrelated",))
         l.report_block("D@2", ["unrelated"], R2, "synthetic", l.head)
+        l.propose(proposal("E@1", rule="unused"))
         part = l.authorize_partial(l.head, "P", S, ["P:g1"], "steward", "synthetic")
         m = l.compile_candidate(l.head, "P", S, ["P:g1"], [refs["P:g1"]], "release-custodian", partial_scope=part)
         frozen = l.export_release(m)
-        self.assertNotIn("reported", {x[2] for x in json.loads(frozen)["independence"]["log"]})
+        self.assertEqual(json.loads(frozen)["independence"]["log"][-1], ["D@2", R2, "reported", ""])
         replay_frozen(frozen, m)
 
     def test_T44_control_the_same_people_may_repeat_an_act(self):

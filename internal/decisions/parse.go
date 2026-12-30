@@ -198,6 +198,7 @@ func bundleShape(format string) record {
 	}
 	out["independence"] = evidence
 	if format == "3" {
+		evidence["blocks"] = record{"cuts": mapOf{isInteger}, "findings": mapOf{findingShape}}
 		evidence["authority"] = record{"log": stringList, "acts": mapOf{stringList}, "grants": mapOf{grantShape}}
 		manifest["format"], manifest["profiles"] = isInteger, listOf{tuple{isString, isString}}
 		out["profiles"] = mapOf{profileShape}

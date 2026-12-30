@@ -97,7 +97,9 @@ the format does not commit to, and unverified supplementary material);
 authenticity, which is not established because nothing is signed; and approval,
 meaning only recorded fixture checks, not real-world qualification. For the
 current format those include that each counted judgment names the grant it was
-made under. Fixture grants are sufficient for synthetic exercises only.
+made under. Fixture grants are sufficient for synthetic exercises only; no
+non-synthetic release is permitted before
+[#25](https://github.com/freelyfaith/freely/issues/25).
 
 The trace exporter wraps the Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
