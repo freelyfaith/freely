@@ -206,6 +206,7 @@ SOURCE_PARTICIPATION = frozenset({
     "authored", "scoped", "assessed", "adjudicated", "distinguished", "reopen_reviewed",
     "reported", "block_reviewed", "retention_reviewed"})
 STEWARD_PARTICIPATION = frozenset({"adopted", "retained", "block_disposed", "reopen_authorized"})
+PARTICIPATION_KINDS = SOURCE_PARTICIPATION | STEWARD_PARTICIPATION
 
 # requirement -> participation kinds, or named parties of the act, that disqualify.
 # Holding a role makes an actor eligible to contribute; this table decides whether
@@ -1206,9 +1207,11 @@ class Ledger:
         # Checked again here: release never relies on qualify having checked.
         counted = [approvals[x] for x in selected]
         evidence = self._independence_evidence(counted)
-        _check_independence(evidence, self.head, {x: asdict(self._artifact(x)) for x in selected}, counted,
+        artifacts = {x: asdict(self._artifact(x)) for x in selected}
+        _check_independence(evidence, self.head, artifacts, counted,
                             "independent_rendering_review_required", "independent_governing_judgment_required")
-        if not _valid_review_chain(evidence["reviews"], counted):
+        if not (_valid_review_chain(evidence["reviews"], counted)
+                and _valid_review_tiers(evidence, artifacts, counted)):
             raise Refusal("invalid_release_review")
         # Frozen bundle is captured at authorization; replay never consults live heads.
         snapshot = self._snapshots[self.head]
@@ -1248,20 +1251,86 @@ def _require(condition):
         raise Refusal("invalid_historical_independence")
 
 
+def _known(proposals, log):
+    return {r: proposals[r] for r, _, kind, _ in log if kind == "authored"}
+
+
+def _check_log(log, proposals, refusal_code):
+    """Refuse a log that could not have been written, or an act in it that was not independent.
+
+    Each adjudication and distinctness determination is checked again where it
+    stands, because both decide whose participation still counts.
+    """
+    for ref in sorted(proposals):
+        _require(proposals[ref]["ref"] == ref)
+    authored = set()
+    for ref, actor, kind, other in log:
+        if kind == "authored":
+            _require(ref not in authored and proposals[ref]["author"] == actor)
+            authored.add(ref)
+        _require(kind in PARTICIPATION_KINDS and ref in authored
+                 and (other in authored if kind == "distinguished" else other == ""))
+    for position, (ref, actor, kind, other) in enumerate(log):
+        if kind not in ("adjudicated", "distinguished"):
+            continue
+        before = log[:position]
+        known = _known(proposals, before)
+        if kind == "adjudicated":
+            reasons = independence(actor, "adjudication", _family(known, before, ref), before)
+        else:
+            p, q = known[ref], known[other]
+            _require(_key(p) == _key(q) and _restated(p["value"]) != _restated(q["value"])
+                     and other not in _ancestors(known, ref) and ref not in _ancestors(known, other))
+            reasons = independence(actor, "distinctness",
+                                   _equivalents(known, ref) | _equivalents(known, other), before)
+        if reasons:
+            raise Refusal(refusal_code)
+
+
+def _chain(ancestry, head):
+    """The history from `head`. Each link answers to its digest, so it cannot loop."""
+    chain = {}
+    while head is not None:
+        _require(digest(ancestry[head]) == head)
+        chain[head] = ancestry[head]
+        head = chain[head]["predecessor"]
+    return chain
+
+
+def _governing(evidence, snap, artifact):
+    """The decisions of one snapshot that govern any of the artifact's occurrences."""
+    found = {}
+    for ref, sid in snap["active"]:
+        scope, p = evidence["scopes"][sid], evidence["proposals"][ref]
+        if ((p["profile"], p["source"]) == (artifact["profile"], artifact["source"])
+                and set(artifact["occurrences"]).intersection(scope["included"])):
+            found[ref] = sid
+    return found
+
+
+def _binding_at(evidence, snap, artifact):
+    wanted = set(artifact["occurrences"])
+    governed = {}  # occurrence -> rule -> reference, indexed once
+    for ref, sid in _governing(evidence, snap, artifact).items():
+        p = evidence["proposals"][ref]
+        entry = (ref, digest(p), sid)
+        for o in wanted.intersection(evidence["scopes"][sid]["included"]):
+            governed.setdefault(o, {})[p["rule"]] = entry
+    occurrences = [[o, [refs[rule] for rule in sorted(refs)]]
+                   for o in sorted(artifact["occurrences"]) for refs in (governed.get(o, {}),)]
+    return digest({"artifact": digest(artifact), "source_digest": snap["source_digest"],
+                   "occurrences": occurrences})
+
+
 def _check_independence(evidence, head, artifacts, review_ids, review_code, decision_code):
     """Refuse unless every counted judgment under this release was independent.
 
-    Covers each counted review and the predecessors it relies on, then the
-    adopting steward and counted source judgments of every governing decision.
+    Covers the recorded participation, each counted review and the predecessors
+    it relies on, then every adoption and the judgments behind what governs now.
     """
     log = [tuple(entry) for entry in evidence["log"]]
     proposals = evidence["proposals"]
-    chain = {}
-    while head is not None:
-        snap = evidence["ancestry"][head]
-        _require(digest(snap) == head)
-        chain[head] = snap
-        head = snap["predecessor"]
+    chain = _chain(evidence["ancestry"], head)
     adopting = {}  # proposal -> the snapshot that made it effective
     for h, snap in chain.items():
         if list(snap["disposition"][:1]) == ["adopt"]:
@@ -1270,21 +1339,18 @@ def _check_independence(evidence, head, artifacts, review_ids, review_code, deci
                      and digest(record["materiality"]) == snap["disposition"][2]
                      and record["materiality"]["plan"] == snap["disposition"][1])
             adopting[record["plan"]["proposal"]] = h
-
-    def governing(snap, artifact):
-        found = {}
+    for sid in sorted(evidence["scopes"]):
+        _require(digest(evidence["scopes"][sid]) == sid)
+    for snap in chain.values():
         for ref, sid in snap["active"]:
-            scope, p = evidence["scopes"][sid], proposals[ref]
-            _require(digest(scope) == sid and digest(p) == scope["proposal_digest"])
-            if ((p["profile"], p["source"]) == (artifact["profile"], artifact["source"])
-                    and set(artifact["occurrences"]).intersection(scope["included"])):
-                found[ref] = sid
-        return found
+            scope = evidence["scopes"][sid]
+            _require(scope["proposal"] == ref and digest(proposals[ref]) == scope["proposal_digest"])
+    _check_log(log, proposals, decision_code)
 
     def seen(cut):
         _require(0 <= cut <= len(log))
         prefix = log[:cut]
-        return prefix, {r: proposals[r] for r, _, kind, _ in prefix if kind == "authored"}
+        return prefix, _known(proposals, prefix)
 
     def steward_of(ref):
         return chain[adopting[ref]]["disposition"][3]
@@ -1294,36 +1360,50 @@ def _check_independence(evidence, head, artifacts, review_ids, review_code, deci
             review = evidence["reviews"][ref]
             _require(digest(review) == ref and review["disposition"] == "approved")
             artifact = artifacts[review["artifact"]]
-            prefix, known = seen(evidence["cuts"][ref])
-            past, h = set(), review["snapshot"]
-            current = governing(chain[h], artifact)
-            _require(all((d, steward_of(d), "adopted", "") in prefix for d in current))
-            while h is not None:
-                past.update(governing(chain[h], artifact))
-                h = chain[h]["predecessor"]
+            cut = evidence["cuts"][ref]
+            prefix, known = seen(cut)
+            history = _chain(chain, review["snapshot"])
+            # A review made at a snapshot comes after everything that snapshot adopted.
+            required = set(_governing(evidence, chain[review["snapshot"]], artifact))
+            required.update(r for r, h in adopting.items() if h in history)
+            _require(all((d, steward_of(d), "adopted", "") in prefix for d in required))
+            # The snapshot named by the review never narrows what its position shows.
+            past = set()
+            for h, snap in chain.items():
+                if h in history or (h in evidence["adoptions"] and evidence["adoptions"][h]["cut"] < cut):
+                    past.update(_governing(evidence, snap, artifact))
             if _rendering_reasons(known, prefix, past, review["reviewer"]):
                 raise Refusal(review_code)
+            _require(review["binding"] == _binding_at(evidence, chain[review["snapshot"]], artifact))
             ref = review["prior"] if review["tier"] < FULL else None
+
+    for ref, h in adopting.items():
+        record = evidence["adoptions"][h]
+        sid = record["plan"]["scope"]
+        _require(dict(chain[h]["active"]).get(ref) == sid)
+        prefix, _ = seen(record["cut"])
+        _require((ref, proposals[ref]["author"], "authored", "") in prefix
+                 and (ref, steward_of(ref), "adopted", "") in log[record["cut"]:])
+        for reviewer, kind in ((evidence["scopes"][sid]["reviewer"], "scoped"),
+                               (record["materiality"]["reviewer"], "assessed")):
+            _require((ref, reviewer, kind, "") in prefix or (ref, reviewer, "adjudicated", "") in prefix)
 
     release = next(iter(chain.values()))
     decisions = {}
     for artifact in artifacts.values():
-        decisions.update(governing(release, artifact))
+        decisions.update(_governing(evidence, release, artifact))
     for ref, sid in sorted(decisions.items()):
         snap = chain[adopting[ref]]
         record = evidence["adoptions"][adopting[ref]]
         _require(record["plan"]["scope"] == sid)
         steward, materiality_id = snap["disposition"][3], snap["disposition"][2]
-        judgments = ((sid, evidence["scopes"][sid]["reviewer"], "scoped"),
-                     (materiality_id, record["materiality"]["reviewer"], "assessed"))
+        judgments = ((sid, evidence["scopes"][sid]["reviewer"]),
+                     (materiality_id, record["materiality"]["reviewer"]))
         prefix, known = seen(record["cut"])
-        _require((ref, proposals[ref]["author"], "authored", "") in prefix
-                 and (ref, steward, "adopted", "") in log[record["cut"]:])
         family = _family(known, prefix, ref)
         if independence(steward, "adoption", family, prefix):
             raise Refusal(decision_code)
-        for record_id, reviewer, kind in judgments:
-            _require((ref, reviewer, kind, "") in prefix or (ref, reviewer, "adjudicated", "") in prefix)
+        for record_id, reviewer in judgments:
             if record_id in record["adjudications"]:
                 adjudicator, cut = record["adjudications"][record_id]
                 before, then = seen(cut)
@@ -1333,6 +1413,38 @@ def _check_independence(evidence, head, artifacts, review_ids, review_code, deci
                     raise Refusal(decision_code)
             elif independence(reviewer, "source_confirmation", family, prefix):
                 raise Refusal(decision_code)
+
+
+def _valid_review_tiers(evidence, artifacts, counted):
+    """A review below full claims no less than the one adoption since its predecessor requires.
+
+    Recorded transitions only: a block raised and lifted in between leaves no
+    finding in the bundle, so this is a lower bound on what qualification required.
+    """
+    for ref in counted:
+        while True:
+            review = evidence["reviews"][ref]
+            if review["tier"] >= FULL:
+                break
+            ref = review["prior"]
+            artifact = artifacts[review["artifact"]]
+            since, h, required = evidence["reviews"][ref]["snapshot"], review["snapshot"], []
+            while h != since:
+                if h is None:
+                    return False
+                snap = evidence["ancestry"][h]
+                before = snap["predecessor"]
+                if list(snap["disposition"][:1]) == ["adopt"]:
+                    tiers = dict(evidence["adoptions"][h]["materiality"]["tiers"])
+                    if artifact["id"] in tiers:
+                        required.append(tiers[artifact["id"]])
+                elif before is None or (_governing(evidence, snap, artifact)
+                                        != _governing(evidence, evidence["ancestry"][before], artifact)):
+                    required.append(FULL)
+                h = before
+            if len(required) != 1 or review["tier"] < required[0]:
+                return False
+    return True
 
 
 # --- release closure, profiles and formats (RFD 0002 §8.1) ---------------------
@@ -1476,19 +1588,20 @@ def _parse(payload):
     """
     _check(len(payload) <= MAX_BUNDLE_BYTES, "release_bundle_too_large")
 
-    def integer(text):
-        _check(len(text) <= 17 and abs(int(text)) <= _MAX_INTEGER, "unsupported_fixture_encoding")
-        return int(text)
+    unsupported = []  # reported only once the whole text has proved to be JSON
 
-    def unsupported(_):
-        raise Refusal("unsupported_fixture_encoding")
+    def integer(text):
+        if len(text) <= 17 and abs(int(text)) <= _MAX_INTEGER:
+            return int(text)
+        unsupported.append(text)
 
     def not_json(_):
         raise Refusal("invalid_or_missing_frozen_dependency")
 
     text = bytes(payload).decode("utf-8")
     _check(not _too_deep(text), "invalid_or_missing_frozen_dependency")
-    value = json.loads(text, parse_int=integer, parse_float=unsupported, parse_constant=not_json)
+    value = json.loads(text, parse_int=integer, parse_float=unsupported.append, parse_constant=not_json)
+    _check(not unsupported, "unsupported_fixture_encoding")
     try:
         canonical = encoded(value)
     except UnicodeEncodeError:  # an unpaired surrogate has no encoding
@@ -1622,17 +1735,27 @@ def _check_evidence_closure(e, m, release_format):
     _exact(e["proposals"], {r for r, _, kind, _ in e["log"] if kind == "authored"})
 
 
-def _check_rendering_independence(evidence, review_ids, code):
-    """Format 2a recorded what governed each review and nothing about adoptions."""
+def _check_rendering_independence(evidence, review_ids, artifacts, release, code):
+    """Format 2a recorded what governed each review and nothing about adoptions.
+
+    What governs in the release snapshot also governed every counted review, so
+    each recorded set must hold it.
+    """
+    log = [tuple(entry) for entry in evidence["log"]]
+    _check_log(log, evidence["proposals"], code)
+    counted = set(review_ids)
     for ref in review_ids:
         while ref is not None:
             review = evidence["reviews"][ref]
             _require(digest(review) == ref and review["disposition"] == "approved")
             cut = evidence["cuts"][ref]
-            _require(cut <= len(evidence["log"]))
-            log = evidence["log"][:cut]
-            proposals = {r: evidence["proposals"][r] for r, _, kind, _ in log if kind == "authored"}
-            if _rendering_reasons(proposals, log, evidence["governed"][ref], review["reviewer"]):
+            _require(cut <= len(log))
+            prefix = log[:cut]
+            governed = evidence["governed"][ref]
+            if ref in counted:
+                _require(set(_governing(release, release["snapshot"], artifacts[review["artifact"]]))
+                         <= set(governed))
+            if _rendering_reasons(_known(evidence["proposals"], prefix), prefix, governed, review["reviewer"]):
                 raise Refusal(code)
             ref = review["prior"] if review["tier"] < FULL else None
 
@@ -1640,7 +1763,7 @@ def _check_rendering_independence(evidence, review_ids, code):
 def _assurance(release_format, expected_manifest, b):
     """What a successful replay does and does not establish (RFD 0002 §8.1)."""
     committed = release_format == "3"
-    return {"content_integrity": {
+    assurance = {"content_integrity": {
                 "status": "matches_expected_manifest_id", "expected_manifest": expected_manifest,
                 "release_format": release_format,
                 "uncommitted_sections": [] if committed else ["profiles"],
@@ -1651,6 +1774,10 @@ def _assurance(release_format, expected_manifest, b):
                          "independence": _INDEPENDENCE_ASSURANCE[release_format],
                          "profile_revisions": "committed" if committed else "not_committed",
                          "real_world_qualification": "not_established"}}
+    if b.get("partial") is not None:
+        # The bundle carries no artifact index to recompute these from.
+        assurance["content_integrity"]["recorded_not_verified"] = ["partial.index", "partial.omitted"]
+    return assurance
 
 
 def replay_frozen(payload, expected_manifest):
@@ -1674,7 +1801,7 @@ def replay_frozen(payload, expected_manifest):
         if release_format != "1":
             try:
                 if release_format == "2a":
-                    _check_rendering_independence(b["independence"], m["reviews"],
+                    _check_rendering_independence(b["independence"], m["reviews"], b["artifacts"], b,
                                                   "non_independent_historical_review")
                 else:
                     # Only declared artifacts: an unreferenced one is never consulted.
@@ -1751,7 +1878,9 @@ def replay_frozen(payload, expected_manifest):
             rows.append({"artifact": a, "fixture_content": review["content"], "review": rid})
         recorded = release_format != "1"
         chain = b["independence"]["reviews"] if recorded else b["reviews"]
-        if not _valid_review_chain(chain, m["reviews"], recorded):
+        if not _valid_review_chain(chain, m["reviews"], recorded) or (
+                release_format in ("2", "3")
+                and not _valid_review_tiers(b["independence"], b["artifacts"], m["reviews"])):
             raise Refusal("invalid_historical_review")
         omitted = source - covered
         if (not m["partial_scope"] and omitted) or (

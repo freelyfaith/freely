@@ -45,6 +45,22 @@ and that lower-tier reviews and partial authorizations were barely checked.
   `tests/fixtures/releases/` holds releases exported by the named code. Only
   format 3 is compiled.
 
+## A second review: what the evidence itself proves
+
+A further review found that the independence re-check believed a review about
+which snapshot it was made at, looked only at decisions still in force, and
+trusted evidence records it never compared with their own digests. RFD 0002 §8.1
+now states the checks. Implementation choices:
+
+- A review's exclusions are the union of its snapshot's history and every
+  adoption recorded before its position. The union is deliberately conservative.
+- The lower-tier check counts recorded changes only, so it is a lower bound on
+  what qualification required.
+- Validation order is size, UTF-8 and depth, JSON syntax, numbers (including any
+  a repeated key discards), then canonical spelling.
+- Partial releases report `recorded_not_verified` for `partial.index` and
+  `partial.omitted`. It is an addition to replay output, also for earlier formats.
+
 ## Alternatives considered
 
 - **Refuse earlier formats.** The previous code did this to format 1; valid
@@ -62,7 +78,17 @@ and that lower-tier reviews and partial authorizations were barely checked.
 - Replay does not re-evaluate grants: not the reviewers', the custodian's or the
   authorizing steward's.
 - A partial authorization's omitted artifact IDs and dependency index are
-  committed but cannot be recomputed.
+  committed but cannot be recomputed; replay says so.
+- A review's recorded position is fixed only relative to the recorded adoptions.
+  Someone who rewrites the bundle and its trusted manifest ID can move a review
+  to an earlier snapshot and position that would also have been a genuine
+  history. Signatures or an authenticated log are needed to exclude that.
+- A block raised and lifted between a review and its predecessor leaves no
+  finding in the bundle, so replay cannot see that it required a full review.
+- Participation in proposals that were never adopted, and block, retention and
+  reopening acts, are recorded in the log but not provable from another record.
+- Formats 1 and 2a record no materiality, so their review tiers are not compared
+  with it. A format 2a predecessor review's governed set is recorded, not derived.
 - Format 1 and 2a releases keep what they lack: format 1 records no participation
   evidence, so a lower-tier review's predecessor is named but not checked; 2a
   records nothing about adoptions. Earlier formats do not commit to their profile

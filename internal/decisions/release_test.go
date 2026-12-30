@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -249,7 +250,8 @@ func TestCompilerRechecksTheSourceSideOfGoverningDecisions(t *testing.T) {
 	// judgment is backdated as if the adoption gate had not looked.
 	l := releaseWorld(t, human...)
 	adoptNew(t, l, prop("D@1", "A", ""), "", "a")
-	l.participation = append([]Participation{{"D@1", "steward", assessed, ""}}, l.participation...)
+	// Just after D@1 was authored.
+	l.participation = slices.Insert(l.participation, 1, Participation{"D@1", "steward", assessed, ""})
 	for head, record := range l.adoptions {
 		record.Cut++
 		l.adoptions[head] = record
@@ -258,16 +260,13 @@ func TestCompilerRechecksTheSourceSideOfGoverningDecisions(t *testing.T) {
 
 	// An author's own scope or materiality judgment, counted.
 	for _, who := range []string{"r1", "r2"} {
-		l = releaseWorld(t, human...)
-		_, plan := planBy(t, l, prop("D@1", "A", ""), "r1", "a")
+		l = releaseWorld(t, append(human, contributor(who))...)
+		_, plan := planBy(t, l, authoredBy(who), "r1", "a")
 		m := assess(l, plan, "r2", nil)
+		// The adoption gate does not see who authored it.
+		l.participation[0].Actor = "agent"
 		must(l.Adopt(plan, m, "steward", l.head, ""))
-		// Authorship recorded before the adoption, as an ungated author would leave it.
-		l.participation = append([]Participation{{"D@1", who, authored, ""}}, l.participation...)
-		for head, record := range l.adoptions {
-			record.Cut++
-			l.adoptions[head] = record
-		}
+		l.participation[0].Actor = who
 		refused(t, l, code, release(l))
 	}
 
@@ -358,7 +357,7 @@ func TestReplayRefusesAlteredMissingAndExtraRecords(t *testing.T) {
 		"profiles":    {"invalid_historical_schema", func(b map[string]any) { b["profiles"] = []any{"Q"} }},
 		"proposal":    {"invalid_historical_policy", alter("proposals", "value")},
 		"scope":       {"invalid_historical_policy", alter("scopes", "reviewer")},
-		"artifact":    {"invalid_historical_artifact", alter("artifacts", "profile")},
+		"artifact":    {"invalid_historical_independence", alter("artifacts", "profile")},
 		"review":      {"invalid_historical_artifact", alter("reviews", "content")},
 		"partial":     {"invalid_or_missing_frozen_dependency", func(b map[string]any) { b["partial"] = map[string]any{} }},
 		"no proposal": {"invalid_or_missing_frozen_dependency", drop("proposals")},
@@ -409,8 +408,9 @@ func TestReplayRechecksRecommittedEvidence(t *testing.T) {
 	insert := func(who, kind string) func(map[string]any) {
 		return func(b map[string]any) {
 			e := evidence(b)
-			e["log"] = append([]any{[]any{"D@1", who, kind, ""}}, log(e)...)
-			shift(e, -1, 1)
+			// Just after D@1 was authored.
+			e["log"] = slices.Insert(log(e), 1, any([]any{"D@1", who, kind, ""}))
+			shift(e, 0, 1)
 		}
 	}
 	drop := func(kind string) func(map[string]any) {
@@ -439,7 +439,7 @@ func TestReplayRechecksRecommittedEvidence(t *testing.T) {
 			}
 		}},
 		{"non_independent_historical_decision", insert("steward", scoped)},
-		{"non_independent_historical_decision", insert("r1", authored)},
+		{"non_independent_historical_decision", insert("agent", adjudicated)},
 		{"invalid_historical_independence", drop(adopted)},
 		{"invalid_historical_independence", drop(authored)},
 		{"invalid_historical_independence", drop(scoped)},

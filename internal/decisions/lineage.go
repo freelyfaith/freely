@@ -181,16 +181,18 @@ func (l *Ledger) family(ref string) map[string]bool {
 	return familyOf(l.proposals, l.participation, ref)
 }
 
-// equivalents is ref and every proposal restating the same value on its rule key.
-func (l *Ledger) equivalents(ref string) map[string]bool {
+// equivalentsOf is ref and every proposal restating the same value on its rule key.
+func equivalentsOf(proposals map[string]Proposal, ref string) map[string]bool {
 	out := map[string]bool{}
-	for other, q := range l.proposals {
-		if l.sameKey(other, ref) && restated(q.Value) == restated(l.proposals[ref].Value) {
+	for other, q := range proposals {
+		if sameKey(proposals, other, ref) && restated(q.Value) == restated(proposals[ref].Value) {
 			out[other] = true
 		}
 	}
 	return out
 }
+
+func (l *Ledger) equivalents(ref string) map[string]bool { return equivalentsOf(l.proposals, ref) }
 
 // selection is who adjudicated a record, and how much participation preceded it.
 type selection struct {

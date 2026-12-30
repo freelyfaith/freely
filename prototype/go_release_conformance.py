@@ -261,6 +261,12 @@ def raw_cases(releases):
                        ("deep", payload[:-1] + b',"z":' + b"[" * 100000 + b"]" * 100000 + b"}"),
                        ("oversize", b" " * (MAX_BUNDLE_BYTES + 1))):
         yield label, bad, manifest, manifest, payload
+    # One validation order: the whole text is JSON, then its numbers, then its spelling.
+    for label, bad in (("float then truncated", b'{"a":1.5,'), ("float then nan", b"[1.5,NaN]"),
+                       ("negative zero then float", b"[-0,1.5]"), ("float then trailing", b"[1.5] x"),
+                       ("big then truncated", b"[" + b"9" * 30), ("float then bad string", b'{"a":1.5,"b":"\\x"}'),
+                       ("discarded float", b'{"a":1.5,"a":1}')):
+        yield label, bad, manifest, manifest, payload
     bundle = json.loads(payload)
     bundle["reviews"][bundle["manifest"]["reviews"][0]]["content"] = "é\u2028\x01\""
     bad, expected = rechain(bundle, json.loads(payload))

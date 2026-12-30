@@ -256,7 +256,19 @@ A frozen release is a manifest and the records it reaches. The manifest ID is th
 
 **Strict reading.** A bundle is read only as its canonical encoding, with typed values. A repeated key, alternative spacing or spelling, a value of another type that a language might treat as equal, a number outside the bounded integer range, or an oversized or over-nested input is refused, not interpreted.
 
-**Recorded authorization.** Replay checks that a partial authorization names this snapshot, profile, source, selection and reason and was not given by the release custodian; and that every review below full tier rests on an approved review of the same artifact, unchanged for mechanical carry-forward. It cannot recompute the artifacts a partial authorization omitted, because a bundle does not carry the artifact index.
+**Recorded authorization.** Replay checks that a partial authorization names this snapshot, profile, source, selection and reason and was not given by the release custodian; and that every review below full tier rests on an approved review of the same artifact, unchanged for mechanical carry-forward. It cannot recompute the artifacts a partial authorization omitted or its dependency index, because a bundle does not carry the artifact index; for a partial release the replay output names both as recorded and not verified.
+
+**Recorded participation.** Where a format freezes participation evidence, replay holds the bundle to what it records, and compilation applies the same checks:
+
+- A review is tied to what governed when it was made. Its binding MUST equal the one recomputed at the snapshot it names, its recorded position MUST follow every adoption in that snapshot's history, and its exclusions are taken from that history together with every adoption recorded before its position. Predecessor reviews are tied the same way.
+- A tier below full MUST follow exactly one recorded change since the predecessor and MUST NOT be below the tier that change required.
+- Every adoption in history, superseded ones included, MUST have its author, scope judgment, materiality judgment and steward in the log at the right positions.
+- Every logged adjudication and distinctness determination is checked for independence again at its position, because each decides whose participation still counts.
+- Every evidence record answers to its own digest or key, and every log entry has a known kind and refers to recorded proposals.
+
+A format that froze less is checked on what it froze. Format 2a's record of what governed a counted review MUST include every decision that governs the artifact in the release snapshot.
+
+**One validation order.** Size, encoding and nesting are judged first, then whether the whole text is JSON, then its numbers, then its canonical spelling, so that implementations refuse the same input for the same reason.
 
 **Three different claims.** Replay output states each separately and none implies another.
 
@@ -385,6 +397,7 @@ Release closure and replay (§8.1):
 | T39 | Move an approval or decision reference from another profile or a superseded state into a release | Refused at compilation and replay |
 | T40 | Replay releases exported by earlier formats; strip a current release to an earlier shape | Earlier releases reconstruct with their own, weaker assurance; a stripped release does not match its ID |
 | T41 | Mistyped, re-encoded, unbounded or predecessor-less input; partial authorization that does not match its release | Refused identically by every implementation, without coercion |
+| T42 | Re-commit a review moved to another snapshot or position, drop or rename any participation behind an adoption, forge a distinction or adjudication by a participant, alter an evidence record, or claim a lower tier than recorded materiality | Refused in compilation and replay; genuine releases of every format still replay |
 
 Additional contract acceptance targets (not implemented by declaring them in this RFD):
 
@@ -412,7 +425,7 @@ This RFD does not ratify a specific rendering or license, appoint a real steward
 
 ### Revision history
 
-- **0.5 — December 29, 2026:** Require strict release closure, commit the manifest to every profile and exact profile revision, read bundles strictly, separate content integrity from authenticity and recorded approval, and keep earlier release formats reconstructable with their weaker assurance (§8.1, T37–T41).
+- **0.5 — December 29, 2026:** Require strict release closure, commit the manifest to every profile and exact profile revision, read bundles strictly, separate content integrity from authenticity and recorded approval, and keep earlier release formats reconstructable with their weaker assurance (§8.1, T37–T42).
 
 - **0.4 — December 29, 2026:** Make lineage survival, settled scope conflicts and contextual independence explicit (§3.3) after adversarial review showed re-proposal, uncontested replacement and role-only checks could evade them. Adds distinctness determination and settlement reconsideration, release-time independence evidence and tests T32–T36. Earlier commitments are tightened, not withdrawn.
 

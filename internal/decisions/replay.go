@@ -6,6 +6,7 @@ package decisions
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -44,10 +45,7 @@ type provenAdoption struct {
 		Proposal string `json:"proposal"`
 		Scope    string `json:"scope"`
 	} `json:"plan"`
-	Materiality struct {
-		Plan     string `json:"plan"`
-		Reviewer string `json:"reviewer"`
-	} `json:"materiality"`
+	Materiality Materiality `json:"materiality"`
 }
 
 // ReplayFrozen verifies a frozen manifest and its dependencies without a live
@@ -92,7 +90,7 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 			const review, decision = "non_independent_historical_review", "non_independent_historical_decision"
 			evidence := part(raw, "independence")
 			if format == "2a" {
-				checkRenderingIndependence(evidence, b.Independence, b.Manifest.Reviews, review)
+				checkRenderingIndependence(evidence, b, review)
 				return
 			}
 			// Only declared artifacts: an unreferenced one is never consulted.
@@ -364,7 +362,9 @@ func reconstruct(raw any, b replayBundle, format string) []any {
 	if recorded {
 		reviews = b.Independence.Reviews
 	}
-	check(validReviewChain(reviews, m.Reviews, recorded), "invalid_historical_review")
+	check(validReviewChain(reviews, m.Reviews, recorded) &&
+		(format == "1" || format == "2a" || validReviewTiers(b.Independence, b.Artifacts, m.Reviews)),
+		"invalid_historical_review")
 	omitted := []string{}
 	for _, o := range universe {
 		if !covered[o] {
@@ -472,11 +472,16 @@ func assuranceOf(format, expectedManifest string, b replayBundle) map[string]any
 	}
 	independence := map[string]string{"1": "not_recorded", "2a": "rendering_reviews_only", "2": "rechecked",
 		"3": "rechecked"}
+	integrity := map[string]any{"status": "matches_expected_manifest_id",
+		"expected_manifest": expectedManifest, "release_format": format, "uncommitted_sections": uncommitted,
+		"unverified_supplementary": supplementary}
+	if b.Partial != nil {
+		// The bundle carries no artifact index to recompute these from.
+		integrity["recorded_not_verified"] = []any{"partial.index", "partial.omitted"}
+	}
 	return map[string]any{
-		"content_integrity": map[string]any{"status": "matches_expected_manifest_id",
-			"expected_manifest": expectedManifest, "release_format": format, "uncommitted_sections": uncommitted,
-			"unverified_supplementary": supplementary},
-		"authenticity": "not_established_no_signatures",
+		"content_integrity": integrity,
+		"authenticity":      "not_established_no_signatures",
 		"approval": map[string]any{"basis": "recorded_fixture_checks_only",
 			"eligibility": "not_reevaluated_by_replay", "independence": independence[format],
 			"profile_revisions": profiles, "real_world_qualification": "not_established"},
@@ -502,17 +507,100 @@ func familyAt(known map[string]Proposal, log []Participation, ref string) map[st
 	return familyOf(known, log, ref)
 }
 
+// checkLog refuses a log that could not have been written, or an act in it that
+// was not independent. Each adjudication and distinctness determination is
+// checked again where it stands, because both decide whose participation still
+// counts.
+func checkLog(log []Participation, proposals map[string]Proposal, code string) {
+	for _, ref := range keys(proposals) {
+		require(proposals[ref].Ref == ref)
+	}
+	authors := map[string]bool{}
+	for _, p := range log {
+		if p.Kind == authored {
+			require(!authors[p.Proposal] && at(proposals, p.Proposal).Author == p.Actor)
+			authors[p.Proposal] = true
+		}
+		other := p.Other == ""
+		if p.Kind == distinguished {
+			other = authors[p.Other]
+		}
+		require((slices.Contains(sourceParticipation, p.Kind) || slices.Contains(stewardParticipation, p.Kind)) &&
+			authors[p.Proposal] && other)
+	}
+	for i, p := range log {
+		if p.Kind != adjudicated && p.Kind != distinguished {
+			continue
+		}
+		before := log[:i]
+		known := knownAt(proposals, before)
+		if p.Kind == adjudicated {
+			if disqualified(before, p.Actor, "adjudication", familyAt(known, before, p.Proposal)) {
+				deny(code)
+			}
+			continue
+		}
+		require(sameKey(known, at(known, p.Proposal).Ref, at(known, p.Other).Ref) &&
+			restated(known[p.Proposal].Value) != restated(known[p.Other].Value) &&
+			!slices.Contains(ancestorsOf(known, p.Proposal), p.Other) &&
+			!slices.Contains(ancestorsOf(known, p.Other), p.Proposal))
+		subjects := equivalentsOf(known, p.Proposal)
+		for ref := range equivalentsOf(known, p.Other) {
+			subjects[ref] = true
+		}
+		if disqualified(before, p.Actor, "distinctness", subjects) {
+			deny(code)
+		}
+	}
+}
+
+func knownAt(proposals map[string]Proposal, log []Participation) map[string]Proposal {
+	known := map[string]Proposal{}
+	for _, entry := range log {
+		if entry.Kind == authored {
+			known[entry.Proposal] = at(proposals, entry.Proposal)
+		}
+	}
+	return known
+}
+
+// governingOf is the decisions of one snapshot that govern any of the artifact's
+// occurrences.
+func governingOf(scopes map[string]Scope, proposals map[string]Proposal, snap Snapshot,
+	artifact Artifact) map[string]string {
+	found, occurrences := map[string]string{}, set(artifact.Occurrences)
+	for _, binding := range snap.Active {
+		ref, sid := binding[0], binding[1]
+		scope, p := at(scopes, sid), at(proposals, ref)
+		if p.Profile == artifact.Profile && p.Source == artifact.Source &&
+			slices.ContainsFunc(scope.Included, func(o string) bool { return occurrences[o] }) {
+			found[ref] = sid
+		}
+	}
+	return found
+}
+
 // checkRenderingIndependence is format 2a's check: it recorded what governed
-// each review and nothing about adoptions.
-func checkRenderingIndependence(raw any, e proof, counted []string, code string) {
-	for _, ref := range counted {
+// each review and nothing about adoptions. What governs in the release snapshot
+// also governed every counted review, so each recorded set must hold it.
+func checkRenderingIndependence(raw any, b replayBundle, code string) {
+	e := b.Independence
+	checkLog(e.Log, e.Proposals, code)
+	counted := set(b.Manifest.Reviews)
+	for _, ref := range b.Manifest.Reviews {
 		for {
 			review := at(e.Reviews, ref)
 			require(digestOf(part(raw, "reviews", ref)) == ref && review.Disposition == approved)
 			log, known := e.seen(at(e.Cuts, ref))
+			governed := at(e.Governed, ref)
+			if counted[ref] {
+				for current := range governingOf(b.Scopes, b.Proposals, b.Snapshot, at(b.Artifacts, review.Artifact)) {
+					require(slices.Contains(governed, current))
+				}
+			}
 			subjects := map[string]bool{}
-			for _, governed := range at(e.Governed, ref) {
-				for member := range familyAt(known, log, governed) {
+			for _, decision := range governed {
+				for member := range familyAt(known, log, decision) {
 					subjects[member] = true
 				}
 			}
@@ -528,10 +616,11 @@ func checkRenderingIndependence(raw any, e proof, counted []string, code string)
 }
 
 // checkIndependence refuses unless every counted judgment under a release was
-// independent: each counted review and the predecessors it relies on, then the
-// adopting steward and counted source judgments of every governing decision. It
-// is shared by compilation and frozen replay; callers run it inside guard. raw
-// is the generic evidence its digests are taken over.
+// independent: the recorded participation, each counted review and the
+// predecessors it relies on, then every adoption and the judgments behind what
+// governs now. It is shared by compilation and frozen replay; callers run it
+// inside guard. raw is the generic evidence its digests are taken over, and
+// artifacts are the released ones.
 func checkIndependence(raw any, e proof, head string, artifacts map[string]Artifact, counted []string,
 	reviewCode, decisionCode string) {
 	chain := []string{}
@@ -549,7 +638,7 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		require(i < len(d))
 		return d[i]
 	}
-	adopting := map[string]string{} // proposal -> the snapshot that made it effective
+	adopting, order := map[string]string{}, []string{} // proposal -> the snapshot that made it effective
 	for _, h := range chain {
 		if d := e.Ancestry[h].Disposition; len(d) == 0 || d[0] != "adopt" {
 			continue
@@ -558,37 +647,91 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		require(digestOf(part(raw, "adoptions", h, "plan")) == disposition(h, 1) &&
 			digestOf(part(raw, "adoptions", h, "materiality")) == disposition(h, 2) &&
 			record.Materiality.Plan == disposition(h, 1))
+		if _, seen := adopting[record.Plan.Proposal]; !seen {
+			order = append(order, record.Plan.Proposal)
+		}
 		adopting[record.Plan.Proposal] = h
 	}
-	governing := func(h string, artifact Artifact) map[string]string {
-		found, occurrences := map[string]string{}, set(artifact.Occurrences)
-		for _, binding := range snapshot(h).Active {
+	for _, sid := range keys(e.Scopes) {
+		require(digestOf(part(raw, "scopes", sid)) == sid)
+	}
+	for _, h := range chain {
+		for _, binding := range e.Ancestry[h].Active {
 			ref, sid := binding[0], binding[1]
-			scope, p := at(e.Scopes, sid), at(e.Proposals, ref)
-			require(digestOf(part(raw, "scopes", sid)) == sid &&
-				digestOf(part(raw, "proposals", ref)) == scope.ProposalDigest)
-			if p.Profile == artifact.Profile && p.Source == artifact.Source &&
-				slices.ContainsFunc(scope.Included, func(o string) bool { return occurrences[o] }) {
-				found[ref] = sid
+			scope := at(e.Scopes, sid)
+			at(e.Proposals, ref)
+			require(scope.Proposal == ref && digestOf(part(raw, "proposals", ref)) == scope.ProposalDigest)
+		}
+	}
+	checkLog(e.Log, e.Proposals, decisionCode)
+
+	governing := func(h string, artifact Artifact) map[string]string {
+		return governingOf(e.Scopes, e.Proposals, snapshot(h), artifact)
+	}
+	bindingAt := func(h string, artifact Artifact) string {
+		governed, wanted := governing(h, artifact), set(artifact.Occurrences)
+		byOccurrence := map[string]map[string]any{} // occurrence -> rule -> reference, indexed once
+		for _, ref := range keys(governed) {
+			sid := governed[ref]
+			entry, rule := []any{ref, digestOf(part(raw, "proposals", ref)), sid}, e.Proposals[ref].Rule
+			for _, o := range e.Scopes[sid].Included {
+				if wanted[o] {
+					if byOccurrence[o] == nil {
+						byOccurrence[o] = map[string]any{}
+					}
+					byOccurrence[o][rule] = entry
+				}
 			}
 		}
-		return found
+		occurrences := []any{}
+		ordered := slices.Clone(artifact.Occurrences)
+		slices.Sort(ordered)
+		for _, o := range ordered {
+			byRule := byOccurrence[o]
+			refs := []any{}
+			for _, rule := range keys(byRule) {
+				refs = append(refs, byRule[rule])
+			}
+			occurrences = append(occurrences, []any{o, refs})
+		}
+		aid, err := Digest(artifact)
+		require(err == nil)
+		return digestOf(map[string]any{"artifact": aid, "source_digest": snapshot(h).SourceDigest,
+			"occurrences": occurrences})
 	}
 	logged := func(log []Participation, ref, actor, kind string) bool {
 		return slices.Contains(log, Participation{ref, actor, kind, ""})
 	}
+	stewardOf := func(ref string) string { return disposition(at(adopting, ref), 3) }
 	for _, ref := range counted {
 		for {
 			review := at(e.Reviews, ref)
 			require(digestOf(part(raw, "reviews", ref)) == ref && review.Disposition == approved)
 			artifact := at(artifacts, review.Artifact)
-			log, known := e.seen(at(e.Cuts, ref))
-			for current := range governing(review.Snapshot, artifact) {
-				require(logged(log, current, disposition(at(adopting, current), 3), adopted))
-			}
-			subjects := map[string]bool{}
+			cut := at(e.Cuts, ref)
+			log, known := e.seen(cut)
+			history := map[string]bool{}
 			for h := &review.Snapshot; h != nil; h = snapshot(*h).Predecessor {
-				for _, governed := range keys(governing(*h, artifact)) {
+				history[*h] = true
+			}
+			// A review made at a snapshot comes after everything that snapshot adopted.
+			required := governing(review.Snapshot, artifact)
+			for decision, h := range adopting {
+				if history[h] {
+					required[decision] = ""
+				}
+			}
+			for _, decision := range keys(required) {
+				require(logged(log, decision, stewardOf(decision), adopted))
+			}
+			// The snapshot named by the review never narrows what its position shows.
+			subjects := map[string]bool{}
+			for _, h := range chain {
+				record, recorded := e.Adoptions[h]
+				if !history[h] && !(recorded && record.Cut < cut) {
+					continue
+				}
+				for _, governed := range keys(governing(h, artifact)) {
 					for member := range familyAt(known, log, governed) {
 						subjects[member] = true
 					}
@@ -597,10 +740,32 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 			if disqualified(log, review.Reviewer, "rendering_approval", subjects) {
 				deny(reviewCode)
 			}
+			require(review.Binding == bindingAt(review.Snapshot, artifact))
 			if review.Tier >= Full || review.Prior == nil {
 				break
 			}
 			ref = *review.Prior
+		}
+	}
+
+	for _, ref := range order {
+		h := adopting[ref]
+		record := at(e.Adoptions, h)
+		sid, governs := record.Plan.Scope, ""
+		for _, binding := range snapshot(h).Active {
+			if binding[0] == ref {
+				governs = binding[1]
+			}
+		}
+		require(governs != "" && governs == sid)
+		log, _ := e.seen(record.Cut)
+		require(logged(log, ref, at(e.Proposals, ref).Author, authored) &&
+			logged(e.Log[record.Cut:], ref, stewardOf(ref), adopted))
+		for _, j := range []struct{ reviewer, kind string }{
+			{at(e.Scopes, sid).Reviewer, scoped},
+			{record.Materiality.Reviewer, assessed},
+		} {
+			require(logged(log, ref, j.reviewer, j.kind) || logged(log, ref, j.reviewer, adjudicated))
 		}
 	}
 
@@ -616,17 +781,14 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		require(record.Plan.Scope == sid)
 		steward, materiality := disposition(h, 3), disposition(h, 2)
 		log, known := e.seen(record.Cut)
-		require(logged(log, ref, at(e.Proposals, ref).Author, authored) &&
-			logged(e.Log[record.Cut:], ref, steward, adopted))
 		family := familyAt(known, log, ref)
 		if disqualified(log, steward, "adoption", family) {
 			deny(decisionCode)
 		}
-		for _, j := range []struct{ record, reviewer, kind string }{
-			{sid, at(e.Scopes, sid).Reviewer, scoped},
-			{materiality, record.Materiality.Reviewer, assessed},
+		for _, j := range []struct{ record, reviewer string }{
+			{sid, at(e.Scopes, sid).Reviewer},
+			{materiality, record.Materiality.Reviewer},
 		} {
-			require(logged(log, ref, j.reviewer, j.kind) || logged(log, ref, j.reviewer, adjudicated))
 			if chosen, ok := record.Adjudications[j.record]; ok {
 				before, then := e.seen(chosen.Cut)
 				require(logged(e.Log[:min(chosen.Cut+1, len(e.Log))], ref, chosen.Who, adjudicated))
@@ -638,4 +800,42 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 			}
 		}
 	}
+}
+
+// validReviewTiers requires a review below full to claim no less than the one
+// adoption since its predecessor. Recorded transitions only: a block raised and
+// lifted in between leaves no finding in the bundle, so this is a lower bound on
+// what qualification required.
+func validReviewTiers(e proof, artifacts map[string]Artifact, counted []string) bool {
+	for _, ref := range counted {
+		for {
+			review := at(e.Reviews, ref)
+			if review.Tier >= Full {
+				break
+			}
+			require(review.Prior != nil)
+			ref = *review.Prior
+			artifact := at(artifacts, review.Artifact)
+			since, required := at(e.Reviews, ref).Snapshot, []int{}
+			for h := &review.Snapshot; h == nil || *h != since; {
+				if h == nil {
+					return false
+				}
+				snap := at(e.Ancestry, *h)
+				if len(snap.Disposition) > 0 && snap.Disposition[0] == "adopt" {
+					if tier, ok := at(e.Adoptions, *h).Materiality.tiers()[artifact.ID]; ok {
+						required = append(required, tier)
+					}
+				} else if snap.Predecessor == nil || !maps.Equal(governingOf(e.Scopes, e.Proposals, snap, artifact),
+					governingOf(e.Scopes, e.Proposals, at(e.Ancestry, *snap.Predecessor), artifact)) {
+					required = append(required, Full)
+				}
+				h = snap.Predecessor
+			}
+			if len(required) != 1 || review.Tier < required[0] {
+				return false
+			}
+		}
+	}
+	return true
 }

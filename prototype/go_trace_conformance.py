@@ -1145,6 +1145,13 @@ STATE_INJECTED = {
     _INJECTED + "rechecks_an_injected_non_independent_review#1",
     *(f"test_release_strictness.StrictReadingTests.test_T41_I5_compile_refuses_the_same_injected_reviews#{n}"
       for n in range(1, 5)),
+    *(f"test_release_independence.ReleaseIndependenceTests.test_T42_{name}#1" for name in (
+        "C1_a_predecessor_review_is_tied_the_same_way",
+        "C1_an_approval_moved_to_an_ungoverned_snapshot_is_refused",
+        "C1_an_equal_binding_does_not_hide_a_superseded_decision",
+        "I3_an_exclusion_is_not_lifted_by_a_non_independent_distinction",
+        "M1_a_review_tier_cannot_undercut_an_adopted_materiality",
+        "M4_a_mechanical_review_keeps_the_content")),
 }
 
 

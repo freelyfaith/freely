@@ -24,6 +24,18 @@ type PlanTier struct {
 
 func (t PlanTier) MarshalJSON() ([]byte, error) { return json.Marshal([]any{t.ID, t.Tier}) }
 
+// UnmarshalJSON reads the reference's tuple.
+func (t *PlanTier) UnmarshalJSON(raw []byte) error {
+	var x [2]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &t.ID); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[1], &t.Tier)
+}
+
 // PriorReview is an affected artifact and its selected review at planning time.
 type PriorReview struct {
 	Artifact string

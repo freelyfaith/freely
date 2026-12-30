@@ -7,6 +7,7 @@ package decisions
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -33,6 +34,21 @@ func spare(table map[string]any) any {
 
 func addSpare(path ...string) mutation {
 	return func(b map[string]any) { obj(b, path...)["unused"] = spare(obj(b, path...)) }
+}
+
+// ownKey adds a second evidence record that answers to its own digest or key.
+func ownKey(section string) mutation {
+	return func(b map[string]any) {
+		table := obj(b, "independence", section)
+		record := maps.Clone(obj(table, anyKey(table)))
+		if section == "proposals" {
+			record["ref"] = "unused"
+			table["unused"] = record
+			return
+		}
+		record["reviewer"] = "nobody"
+		table[must(Digest(record))] = record
+	}
 }
 
 func releasedBoth(t *testing.T, extra ...Grant) (*Ledger, string, []byte) {
@@ -111,13 +127,13 @@ func TestReleaseRefusesExtraRecordsInEveryCollection(t *testing.T) {
 		"cuts":            add([]string{"independence", "cuts"}, "unused", 0),
 		"reviews":         addSpare("independence", "reviews"),
 		"ancestry":        addSpare("independence", "ancestry"),
-		"scopes":          addSpare("independence", "scopes"),
+		"scopes":          ownKey("scopes"),
 		"adoptions":       addSpare("independence", "adoptions"),
 		"adoption record": func(b map[string]any) { firstAdoption(b)["note"] = "x" },
 		"adjudications": func(b map[string]any) {
 			obj(firstAdoption(b), "adjudications")["unused"] = []any{"x", 0}
 		},
-		"proposals": addSpare("independence", "proposals"),
+		"proposals": ownKey("proposals"),
 		"section":   add(evidence, "extra", map[string]any{}),
 	} {
 		recommitted(t, "evidence "+name, unreferenced, frozen, mutate)
@@ -319,7 +335,12 @@ func TestEarlierReleaseFormatsReconstructWithTheirOwnAssurance(t *testing.T) {
 					t.Errorf("format %s %s: %s changed", format, release.Name, key)
 				}
 			}
-			checkAssurance(t, out, assurance(format, release.ManifestID, independence, "not_committed", "profiles"))
+			want := assurance(format, release.ManifestID, independence, "not_committed", "profiles")
+			if scope := get(get(got, "manifest"), "partial_scope"); scope != nil && scope != "" {
+				want["content_integrity"].(map[string]any)["recorded_not_verified"] =
+					[]any{"partial.index", "partial.omitted"}
+			}
+			checkAssurance(t, out, want)
 		}
 	}
 	_, manifest, frozen := releasedBoth(t)

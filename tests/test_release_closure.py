@@ -98,11 +98,22 @@ class ClosureTests(Base):
         def entry(e):
             e["log"].append(["D@1", "nobody", "assessed", ""])
 
+        def own_key(e, key):
+            """A second record that answers to its own digest or key."""
+            record = dict(next(iter(e[key].values())))
+            if key == "proposals":
+                record["ref"] = name = "unused"
+            else:
+                record["reviewer"] = "nobody"
+                name = digest(record)
+            e[key][name] = record
+
         for name, mutate in (
                 ("log", entry),
                 ("cuts", lambda e: e["cuts"].update(unused=0)),
                 *((key, lambda e, key=key: e[key].update(unused=next(iter(e[key].values()))))
-                  for key in ("reviews", "ancestry", "scopes", "adoptions", "proposals")),
+                  for key in ("reviews", "ancestry", "adoptions")),
+                *((key, lambda e, key=key: own_key(e, key)) for key in ("scopes", "proposals")),
                 ("adoption record", lambda e: next(iter(e["adoptions"].values())).update(note="x")),
                 ("adjudications", lambda e: next(iter(e["adoptions"].values()))["adjudications"].update(
                     unused=["x", 0])),
@@ -262,11 +273,13 @@ class HistoricalFormatTests(Base):
 
     def check(self, fmt, out, manifest_id):
         independence, profiles, uncommitted = self.EXPECTED[fmt]
+        integrity = {"status": "matches_expected_manifest_id", "expected_manifest": manifest_id,
+                     "release_format": fmt, "uncommitted_sections": uncommitted,
+                     "unverified_supplementary": []}
+        if out["manifest"]["partial_scope"]:
+            integrity["recorded_not_verified"] = ["partial.index", "partial.omitted"]
         self.assertEqual(out["assurance"], {
-            "content_integrity": {
-                "status": "matches_expected_manifest_id", "expected_manifest": manifest_id,
-                "release_format": fmt, "uncommitted_sections": uncommitted,
-                "unverified_supplementary": []},
+            "content_integrity": integrity,
             "authenticity": "not_established_no_signatures",
             "approval": {"basis": "recorded_fixture_checks_only",
                          "eligibility": "not_reevaluated_by_replay", "independence": independence,

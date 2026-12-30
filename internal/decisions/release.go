@@ -389,7 +389,7 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, count
 	if err := guard("invalid_historical_independence", func() {
 		checkIndependence(raw, read, l.head, artifacts, counted,
 			"independent_rendering_review_required", "independent_governing_judgment_required")
-		chained = validReviewChain(read.Reviews, counted, true)
+		chained = validReviewChain(read.Reviews, counted, true) && validReviewTiers(read, artifacts, counted)
 	}); err != nil {
 		return err
 	}

@@ -70,7 +70,9 @@ func tooDeep(raw []byte) bool {
 	return false
 }
 
-// decodeJSON reads exactly one document whose numbers are bounded integers.
+// decodeJSON reads exactly one document whose numbers are bounded integers. The
+// whole text must be JSON before any number is judged, and a number out of range
+// is reported before one merely spelled another way.
 func decodeJSON(raw []byte) (any, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
@@ -81,31 +83,31 @@ func decodeJSON(raw []byte) (any, error) {
 	if _, err := d.Token(); err != io.EOF {
 		return nil, refuse("trailing_json")
 	}
-	return v, integers(v)
+	return v, numbers(raw)
 }
 
-func integers(v any) error {
-	switch x := v.(type) {
-	case json.Number:
-		n, err := strconv.ParseInt(string(x), 10, 64)
-		if err != nil || n > maxInteger || n < -maxInteger {
-			return refuse("unsupported_fixture_encoding")
+// numbers judges every number in the text, including one a repeated key discards.
+func numbers(raw []byte) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	spelledOtherwise := false
+	for {
+		token, err := d.Token()
+		if err == io.EOF {
+			break
 		}
-		if x == "-0" {
-			return refuse("non_canonical_release_encoding")
+		if err != nil {
+			return err
 		}
-	case []any:
-		for _, w := range x {
-			if err := integers(w); err != nil {
-				return err
+		if x, ok := token.(json.Number); ok {
+			if n, err := strconv.ParseInt(string(x), 10, 64); err != nil || n > maxInteger || n < -maxInteger {
+				return refuse("unsupported_fixture_encoding")
 			}
+			spelledOtherwise = spelledOtherwise || x == "-0"
 		}
-	case map[string]any:
-		for _, k := range keys(x) {
-			if err := integers(x[k]); err != nil {
-				return err
-			}
-		}
+	}
+	if spelledOtherwise {
+		return refuse("non_canonical_release_encoding")
 	}
 	return nil
 }

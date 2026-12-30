@@ -405,9 +405,9 @@ class ReleaseDecisionTests(Base):
             with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
                 replay_frozen(payload, manifest)
 
-        for kind, who in (("scoped", "steward"), ("authored", R1)):
+        for kind, who in (("scoped", "steward"), ("adjudicated", "agent")):
             def mutate(b, e):
-                e["log"].insert(0, ["D@1", who, kind, ""])
+                e["log"].insert(1, ["D@1", who, kind, ""])  # just after D@1 was authored
                 e["cuts"] = {r: c + 1 for r, c in e["cuts"].items()}
                 for record in e["adoptions"].values():
                     record["cut"] += 1
