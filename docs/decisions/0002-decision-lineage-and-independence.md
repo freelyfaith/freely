@@ -84,9 +84,8 @@ that either is right.
 - Both implementations compile and replay with these checks. Some tests place
   records past a gate; those are written separately in each language and are not
   compared call by call.
-- Replay does not commit to the bundle's profile list, and the reference ignores
-  records nothing refers to. See the discrepancies in
-  [the handoff](../implementation-v2.md#discrepancies-needing-an-owner-decision).
+- What a release bundle commits to and how it is read is
+  [engineering decision 0003](0003-release-closure-and-formats.md).
 
 ## Open questions for the owner
 

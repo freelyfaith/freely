@@ -76,8 +76,9 @@ governing decisions, the dependency-history minimum review tier, decision
 lineage, scope settlements, distinctness, reconsideration and contextual
 independence ([engineering decision 0002](decisions/0002-decision-lineage-and-independence.md),
 RFD 0002 §3.3), and partial authorization, release compilation, frozen export
-and ledger-free replay (§8). Exported bundles are byte-identical to the
-reference's. It is in-memory, unauthenticated and not safe for concurrent use. A
+and ledger-free replay (§8, §8.1;
+[engineering decision 0003](decisions/0003-release-closure-and-formats.md)).
+Exported bundles are byte-identical to the reference's. It is in-memory, unauthenticated and not safe for concurrent use. A
 compiled manifest is a synthetic rehearsal record, not a release of anything.
 Fixture success is engineering evidence only.
 
@@ -90,17 +91,21 @@ python3 -m prototype.go_release_conformance --freely /tmp/freely --bundles /tmp/
 ```
 
 `replay` takes the bundle on stdin. The expected manifest ID must come from
-somewhere other than the bundle.
+somewhere other than the bundle. A successful replay reports three separate
+things: content integrity relative to that ID (with the release format, anything
+the format does not commit to, and unverified supplementary material);
+authenticity, which is not established because nothing is signed; and approval,
+meaning only recorded fixture checks, not real-world qualification.
 
 The trace exporter wraps the Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
 result digest or refusal code, and a canonical state digest afterwards. Go must
 match every step; no operation is deferred, and a step that is not compared fails
-the check. 185 traces pass with none skipped.
+the check. 213 traces pass, with no step skipped and 10 traces excluded.
 
-Six reference test ledgers cannot be exported and are excluded by pinned name,
+Ten reference test ledgers cannot be exported and are excluded by pinned name,
 so that the set cannot grow unnoticed: four replace a gate on the ledger to prove
-the release re-checks it, and two write a review record directly into the ledger.
+the release re-checks it, and six write a review record directly into the ledger.
 Neither state can be produced by recorded calls. Go tests reproduce those attacks
 by altering its own records, with independently written expectations; they are
 not cross-language comparisons. Comparison is against a corrected reference: a
@@ -109,18 +114,12 @@ pinned as parity.
 
 `go_release_conformance` requires the Go and reference exports to be the same
 set of bytes, replays each in a fresh process in the other language, then alters
-bundles (structured and seeded random alterations, some re-committed under a new
-manifest ID) and requires the same refusal code or output from both replayers.
-Go has two refusals of its own, which no bundle either side produces can reach:
-
-- `unreferenced_frozen_dependency`: a record that nothing in the manifest points
-  to, or a missing or misshapen map that nothing reads. It runs after every
-  reference check.
-- `unsupported_fixture_encoding`: floats, unpaired surrogate escapes, a
-  byte-order mark or UTF-16/32. It runs first.
-
-Bundle input is otherwise read as the reference reads it. Matching on the altered
-bundles tried does not show that the two agree on every possible input.
+current and earlier-format bundles (structured and seeded random alterations,
+including type substitutions, some re-committed under a new manifest ID) and
+requires the same refusal code or output from both replayers. Neither has a
+refusal of its own, and only supplementary material may differ under an accepted
+manifest ID. Matching on the altered bundles tried does not show that the two
+agree on every possible input.
 
 One deliberate ledger difference: input that the restricted encoding cannot
 represent (non-ASCII text) is refused as `unsupported_fixture_encoding`, without
@@ -136,9 +135,10 @@ gate.
 | T11 | Covered for the 1,000-occurrence synthetic cascade, including compilation. No corpus claim |
 | T20 | Covered: duplicate occurrence coverage is refused. Explicit reviewed alignment is not implemented |
 | T23 | Covered for the 248 targeted and mechanical cases and multiple relevant changes, through release |
-| T24 | Covered for both directions of export and replay, alteration and missing dependencies. It is integrity against a manifest ID held elsewhere, not proof the history happened |
+| T24 | Covered for both directions of export and replay, alteration and missing dependencies. It is integrity against a manifest ID held elsewhere, not authenticity or proof the history happened |
 | T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader and profile-composition consequences are not exercised |
-| T36 | Covered in Python and Go: compile re-checks, frozen evidence and replay. The injected and replaced-gate cases are tested separately in each language |
+| T36 | Covered in Python and Go: compile re-checks, frozen evidence and replay, to the extent each release format froze evidence. The injected and replaced-gate cases are tested separately in each language |
+| T37–T41 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; grants are not re-evaluated and partial omissions are not recomputed |
 | T27–T31 | Deferred (#18 onward) |
 
 "Covered" means these synthetic fixtures. It is not authenticated authority,
@@ -168,22 +168,6 @@ a limit or an open question, not accepted behaviour to preserve; see
 8. **Reworded values** are distinct text; separating one still needs an
    independent human determination, which is permanent and can lift a settlement
    lock.
-
-Found while porting replay. The reference is unchanged here; Go refuses with the
-codes above where it can.
-
-9. **Unreferenced records.** Reference `replay_frozen` accepts a bundle carrying
-   extra proposals, scopes, findings, artifacts, reviews or top-level keys that
-   nothing refers to, and one whose unused `findings` map is missing. §8 says to
-   reject altered payloads. Should the reference refuse them too?
-10. **`profiles` is not committed.** No digest covers the bundle's profile list.
-    Both replayers accept one with profiles added or removed, while the released
-    profile stays in it.
-11. **Replay is not re-qualification.** Replay checks internal consistency and
-    the frozen independence evidence. It does not check reviewer grants, the
-    custodian, the partial authorization's steward or that declared artifacts
-    were the whole index. A forger who can also replace the trusted manifest ID
-    can fabricate history.
 
 The fixture Preview refuses lineage history rather than implementing it.
 

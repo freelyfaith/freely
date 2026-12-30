@@ -164,6 +164,8 @@ class Manifest:
     custodian: str
     partial_scope: str | None = None
     independence: str = ""  # digest of the frozen participation evidence
+    format: int = 3  # release format (RFD 0002 §8.1)
+    profiles: tuple[tuple[str, str], ...] = ()  # every profile with its revision digest
 
 
 @dataclass(frozen=True)
@@ -1116,6 +1118,8 @@ class Ledger:
             ancestry[head] = asdict(snap)
             scopes.update({sid: asdict(self._scopes[sid]) for _, sid in snap.active})
             if snap.disposition[:1] == ("adopt",):
+                if len(snap.disposition) < 3:
+                    raise Refusal("invalid_release_history")
                 _, plan_id, materiality_id, *_ = snap.disposition
                 record = self._adoptions.get(head, {"cut": everything, "adjudications": {}})
                 adoptions[head] = {**record, "plan": asdict(self._plans[plan_id]),
@@ -1126,6 +1130,20 @@ class Ledger:
         return {"log": log, "cuts": cuts, "reviews": reviews, "ancestry": ancestry,
                 "scopes": scopes, "adoptions": adoptions,
                 "proposals": {r: payloads[r] for r, _, kind, _ in log if kind == "authored"}}
+
+    def _profile_record(self, name, snapshot):
+        """The exact profile revision a release commits to.
+
+        A synthetic stand-in for RFD 0003 composition: this fixture holds only a
+        profile's sources, authority grants and effective decisions.
+        """
+        grants = sorted({(g.actor, g.role, g.human, tuple(sorted(g.sources)))
+                         for g in self.grants if name in g.profiles})
+        return {"profile": name,
+                "sources": sorted({s for *_, sources in grants for s in sources}),
+                "grants": [{"actor": a, "role": r, "human": h, "sources": list(s)}
+                           for a, r, h, s in grants],
+                "decisions": _profile_decisions(name, dict(snapshot.active), self._payloads())}
 
     def _selection(self, profile, source, declared):
         selected = tuple(sorted(declared))
@@ -1190,14 +1208,18 @@ class Ledger:
         evidence = self._independence_evidence(counted)
         _check_independence(evidence, self.head, {x: asdict(self._artifact(x)) for x in selected}, counted,
                             "independent_rendering_review_required", "independent_governing_judgment_required")
-        manifest = Manifest(self.head, profile, source, selected, tuple(approvals[x] for x in selected),
-                            partial_reason, tuple(digest(self._artifact(x)) for x in selected),
-                            custodian, partial_scope, digest(evidence))
-        ref = digest(manifest)
+        if not _valid_review_chain(evidence["reviews"], counted):
+            raise Refusal("invalid_release_review")
         # Frozen bundle is captured at authorization; replay never consults live heads.
         snapshot = self._snapshots[self.head]
+        profiles = {name: self._profile_record(name, snapshot) for name in sorted(self.profiles)}
+        manifest = Manifest(self.head, profile, source, selected, tuple(approvals[x] for x in selected),
+                            partial_reason, tuple(digest(self._artifact(x)) for x in selected),
+                            custodian, partial_scope, digest(evidence),
+                            profiles=tuple((name, digest(record)) for name, record in profiles.items()))
+        ref = digest(manifest)
         bundle = {"manifest": asdict(manifest), "source_universes": self.universes,
-                  "profiles": sorted(self.profiles), "snapshot": asdict(snapshot),
+                  "profiles": profiles, "snapshot": asdict(snapshot),
                   "proposals": {r: asdict(self._proposal(r)) for r, _ in snapshot.active},
                   "scopes": {sid: asdict(self._scopes[sid]) for _, sid in snapshot.active},
                   "findings": {fid: asdict(self._findings[fid]) for fid in snapshot.blockers},
@@ -1313,48 +1335,398 @@ def _check_independence(evidence, head, artifacts, review_ids, review_code, deci
                 raise Refusal(decision_code)
 
 
+# --- release closure, profiles and formats (RFD 0002 §8.1) ---------------------
+# Format 1 has no participation evidence; 2a and 2 commit it but not the profile
+# list; 3 commits both. Earlier formats are reconstructed, never upgraded. Every
+# format is parsed strictly before anything is interpreted: a bundle is its own
+# canonical encoding, records have exact fields and values have exact types.
+
+MAX_BUNDLE_BYTES = 8 * 1024 * 1024
+_MAX_DEPTH = 32
+_MAX_INTEGER = 2 ** 53
+
+_FORMAT_1 = frozenset({"snapshot", "profile", "source", "declared", "reviews", "partial_reason",
+                       "artifacts", "custodian", "partial_scope"})
+_FORMAT_2 = _FORMAT_1 | {"independence"}
+_FORMAT_3 = _FORMAT_2 | {"format", "profiles"}
+_INDEPENDENCE_ASSURANCE = {"1": "not_recorded", "2a": "rendering_reviews_only", "2": "rechecked",
+                           "3": "rechecked"}
+
+
+# A shape is str, int, bool or object (anything); ("opt", shape), ("list", shape),
+# ("map", shape), ("tuple", shape, ...); or a dict naming every field exactly.
+def _fields(names, shape=str):
+    return {name: shape for name in names.split()}
+
+
+_STRINGS = ("list", str)
+_OPTIONAL = ("opt", str)
+_PROPOSAL = {**_fields("ref profile source rule value rationale author"), "material": bool,
+             **_fields("supersedes relation relation_target", _OPTIONAL)}
+_SCOPE = {**_fields("proposal profile source reviewer proposal_digest source_digest"),
+          **_fields("included excluded unresolved", _STRINGS), "replaces": _OPTIONAL}
+_SNAPSHOT = {"active": ("list", ("tuple", str, str)), "source_digest": str, "blockers": _STRINGS,
+             "predecessor": _OPTIONAL, "disposition": _STRINGS}
+_FINDING = {**_fields("target proposal_digest profile source reviewer reason"), "occurrences": _STRINGS}
+_ARTIFACT = {**_fields("id profile source"), "occurrences": _STRINGS}
+_REVIEW = {**_fields("artifact content binding reviewer snapshot disposition reason"), "tier": int,
+           "prior": _OPTIONAL, "transitions": ("list", ("tuple", str, _OPTIONAL, _OPTIONAL))}
+_PARTIAL = {**_fields("snapshot profile source steward reason index"),
+            **_fields("declared omitted omitted_occurrences", _STRINGS)}
+_PLAN = {**_fields("base index proposal scope proposal_digest scope_authority"), "successor": _SNAPSHOT,
+         "inherited_materiality": _STRINGS, "prior_reviews": ("list", ("tuple", str, _OPTIONAL)),
+         "delta": ("list", ("tuple", str, _STRINGS, _STRINGS)), "affected": ("list", ("tuple", str, int)),
+         "distinctness": _STRINGS}
+_MATERIALITY = {**_fields("plan reviewer"), "tiers": ("list", ("tuple", str, int)), "replaces": _OPTIONAL}
+_PROFILE = {"profile": str, "sources": _STRINGS, "decisions": ("list", ("tuple", str, str, str, str)),
+            "grants": ("list", {"actor": str, "role": str, "human": bool, "sources": _STRINGS})}
+_MANIFEST_1 = {**_fields("snapshot profile source custodian"),
+               **_fields("declared reviews artifacts", _STRINGS),
+               **_fields("partial_reason partial_scope", _OPTIONAL)}
+_MANIFEST_2 = {**_MANIFEST_1, "independence": str}
+_MANIFEST_3 = {**_MANIFEST_2, "format": int, "profiles": ("list", ("tuple", str, str))}
+_LOG = ("list", ("tuple", str, str, str, str))
+_EVIDENCE_2A = {"log": _LOG, "cuts": ("map", int), "reviews": ("map", _REVIEW),
+                "governed": ("map", _STRINGS), "proposals": ("map", _PROPOSAL)}
+_EVIDENCE = {"log": _LOG, "cuts": ("map", int), "reviews": ("map", _REVIEW),
+             "ancestry": ("map", _SNAPSHOT), "scopes": ("map", _SCOPE), "proposals": ("map", _PROPOSAL),
+             "adoptions": ("map", {"cut": int, "adjudications": ("map", ("tuple", str, int)),
+                                   "plan": _PLAN, "materiality": _MATERIALITY})}
+
+
+def _bundle_shape(release_format):
+    shape = {"manifest": {"1": _MANIFEST_1, "2a": _MANIFEST_2, "2": _MANIFEST_2, "3": _MANIFEST_3}[release_format],
+             "source_universes": ("map", _STRINGS),
+             "profiles": ("map", _PROFILE) if release_format == "3" else _STRINGS,
+             "snapshot": _SNAPSHOT, "proposals": ("map", _PROPOSAL), "scopes": ("map", _SCOPE),
+             "findings": ("map", _FINDING), "artifacts": ("map", _ARTIFACT), "reviews": ("map", _REVIEW),
+             "partial": ("opt", _PARTIAL)}
+    if release_format != "1":
+        shape["independence"] = _EVIDENCE_2A if release_format == "2a" else _EVIDENCE
+    return shape
+
+
+def _check(condition, code):
+    if not condition:
+        raise Refusal(code)
+
+
+def _exact(names, wanted):
+    """Extra names are unreferenced; absent ones are missing."""
+    _check(not set(names) - set(wanted), "unreferenced_frozen_dependency")
+    _check(not set(wanted) - set(names), "invalid_or_missing_frozen_dependency")
+
+
+def _shape(value, shape):
+    mistyped = "invalid_historical_schema"
+    if shape is object:
+        return
+    if shape is int:
+        _check(type(value) is int and 0 <= value <= _MAX_INTEGER, mistyped)
+    elif shape in (str, bool):
+        _check(type(value) is shape, mistyped)
+    elif isinstance(shape, dict):
+        _check(type(value) is dict, mistyped)
+        _exact(value, shape)
+        for name in sorted(shape):
+            _shape(value[name], shape[name])
+    elif shape[0] == "opt":
+        if value is not None:
+            _shape(value, shape[1])
+    elif shape[0] == "map":
+        _check(type(value) is dict, mistyped)
+        for name in sorted(value):
+            _shape(value[name], shape[1])
+    elif shape[0] == "list":
+        _check(type(value) is list, mistyped)
+        for item in value:
+            _shape(item, shape[1])
+    else:
+        _check(type(value) is list and len(value) == len(shape) - 1, mistyped)
+        for item, kind in zip(value, shape[1:]):
+            _shape(item, kind)
+
+
+def _too_deep(text):
+    depth, quoted, escaped = 0, False, False
+    for c in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                quoted = False
+        elif c == '"':
+            quoted = True
+        elif c in "[{":
+            depth += 1
+            if depth > _MAX_DEPTH:
+                return True
+        elif c in "]}":
+            depth -= 1
+    return False
+
+
+def _parse(payload):
+    """Read a bundle only if it is exactly its canonical encoding.
+
+    A repeated key, extra spacing or another spelling of the same value would let
+    two byte strings, one of them hiding a record, share a manifest ID.
+    """
+    _check(len(payload) <= MAX_BUNDLE_BYTES, "release_bundle_too_large")
+
+    def integer(text):
+        _check(len(text) <= 17 and abs(int(text)) <= _MAX_INTEGER, "unsupported_fixture_encoding")
+        return int(text)
+
+    def unsupported(_):
+        raise Refusal("unsupported_fixture_encoding")
+
+    def not_json(_):
+        raise Refusal("invalid_or_missing_frozen_dependency")
+
+    text = bytes(payload).decode("utf-8")
+    _check(not _too_deep(text), "invalid_or_missing_frozen_dependency")
+    value = json.loads(text, parse_int=integer, parse_float=unsupported, parse_constant=not_json)
+    try:
+        canonical = encoded(value)
+    except UnicodeEncodeError:  # an unpaired surrogate has no encoding
+        canonical = None
+    _check(canonical == bytes(payload), "non_canonical_release_encoding")
+    return value
+
+
+def _release_format(b):
+    m = b["manifest"]
+    fields = frozenset(m)
+    if fields == _FORMAT_3 and type(m["format"]) is int and m["format"] == 3:
+        return "3"
+    if fields == _FORMAT_2:
+        evidence = b.get("independence")
+        return "2a" if type(evidence) is dict and "governed" in evidence else "2"
+    if fields == _FORMAT_1:
+        return "1"
+    raise Refusal("unknown_release_format")
+
+
+def _strictly_sorted(values):
+    return all(a < b for a, b in zip(values, values[1:]))
+
+
+def _profile_decisions(name, active, proposals):
+    return sorted([proposals[ref]["source"], proposals[ref]["rule"], ref, sid]
+                  for ref, sid in active.items() if proposals[ref]["profile"] == name)
+
+
+def _check_profiles(b, active):
+    """The bundle's profile records are exactly those the manifest commits to."""
+    code = "invalid_historical_profile"
+    pairs, records = b["manifest"]["profiles"], b["profiles"]
+    names = [name for name, _ in pairs]
+    _check(_strictly_sorted(names) and set(records) == set(names), code)
+    proposals = b["proposals"]
+    _check(all(proposals[ref]["profile"] in records for ref in active), code)
+    for name, revision in pairs:
+        record = records[name]
+        grants = [(g["actor"], g["role"], g["human"], g["sources"]) for g in record["grants"]]
+        _check(digest(record) == revision and record["profile"] == name
+               and _strictly_sorted(grants) and all(_strictly_sorted(g[3]) for g in grants)
+               and record["sources"] == sorted({s for g in grants for s in g[3]})
+               and record["decisions"] == [list(d) for d in _profile_decisions(name, active, proposals)],
+               code)
+
+
+def _check_partial(b):
+    """The recorded authorization is for this release and by someone else.
+
+    Its omitted artifact IDs and dependency index cannot be recomputed: a bundle
+    does not carry the artifact index.
+    """
+    m, part, code = b["manifest"], b["partial"], "invalid_historical_partial"
+    if not m["partial_scope"]:  # absent, or recorded as the empty string compile was given
+        _check(part is None and not m["partial_reason"], code)
+        return
+    _check(part is not None and digest(part) == m["partial_scope"]
+           and all(part[k] == m[k] for k in ("snapshot", "profile", "source", "declared"))
+           and part["reason"] == m["partial_reason"] and part["reason"].strip() != ""
+           and part["steward"] != m["custodian"]
+           and _strictly_sorted(part["omitted"]) and not set(part["omitted"]) & set(m["declared"])
+           and _strictly_sorted(part["omitted_occurrences"])
+           and bool(part["omitted"] or part["omitted_occurrences"]), code)
+
+
+def _valid_review_chain(reviews, counted, predecessors_recorded=True):
+    """A review below full rests on an approved review of the same artifact."""
+    for ref in counted:
+        while True:
+            review = reviews[ref]
+            if review["tier"] not in (MECHANICAL, TARGETED, FULL):
+                return False
+            if review["tier"] == FULL:
+                break
+            ref = review["prior"]
+            if ref is None:
+                return False
+            if not predecessors_recorded:
+                break
+            old = reviews.get(ref)
+            if (old is None or old["artifact"] != review["artifact"] or old["disposition"] != "approved"
+                    or (review["tier"] == MECHANICAL and review["content"] != old["content"])):
+                return False
+    return True
+
+
+def _check_closure(b, active, release_format):
+    """Refuse any record the manifest does not reach, directly or transitively.
+
+    `supplementary` is the one designated place for other material. Nothing
+    reads it. Records reached only through a digest cannot gain fields unnoticed.
+    """
+    m = b["manifest"]
+    for section, refs in (("proposals", active), ("scopes", active.values()),
+                          ("findings", b["snapshot"]["blockers"]),
+                          ("artifacts", m["declared"]), ("reviews", m["reviews"])):
+        _exact(b[section], refs)
+    if release_format != "1":
+        _check_evidence_closure(b["independence"], m, release_format)
+
+
+def _check_evidence_closure(e, m, release_format):
+    reviews = set()
+    for ref in m["reviews"]:
+        while ref is not None and ref not in reviews:
+            reviews.add(ref)
+            review = e["reviews"][ref]
+            ref = review["prior"] if review["tier"] < FULL else None
+    _exact(e["reviews"], reviews)
+    _exact(e["cuts"], reviews)
+    needed = [e["cuts"][ref] for ref in reviews]
+    if release_format == "2a":
+        _exact(e["governed"], reviews)
+    else:
+        chain, head = {}, m["snapshot"]
+        while head is not None:
+            chain[head] = e["ancestry"][head]
+            head = chain[head]["predecessor"]
+        _exact(e["ancestry"], chain)
+        _exact(e["scopes"], {sid for snap in chain.values() for _, sid in snap["active"]})
+        adopted = {h: snap for h, snap in chain.items() if snap["disposition"][:1] == ["adopt"]}
+        _exact(e["adoptions"], adopted)
+        for h, snap in adopted.items():
+            record = e["adoptions"][h]
+            _check(set(record["adjudications"]) <= {record["plan"]["scope"], snap["disposition"][2]},
+                   "unreferenced_frozen_dependency")
+            needed.append(record["cut"] + 1)
+    _check(len(e["log"]) <= max(needed, default=0), "unreferenced_frozen_dependency")
+    _exact(e["proposals"], {r for r, _, kind, _ in e["log"] if kind == "authored"})
+
+
+def _check_rendering_independence(evidence, review_ids, code):
+    """Format 2a recorded what governed each review and nothing about adoptions."""
+    for ref in review_ids:
+        while ref is not None:
+            review = evidence["reviews"][ref]
+            _require(digest(review) == ref and review["disposition"] == "approved")
+            cut = evidence["cuts"][ref]
+            _require(cut <= len(evidence["log"]))
+            log = evidence["log"][:cut]
+            proposals = {r: evidence["proposals"][r] for r, _, kind, _ in log if kind == "authored"}
+            if _rendering_reasons(proposals, log, evidence["governed"][ref], review["reviewer"]):
+                raise Refusal(code)
+            ref = review["prior"] if review["tier"] < FULL else None
+
+
+def _assurance(release_format, expected_manifest, b):
+    """What a successful replay does and does not establish (RFD 0002 §8.1)."""
+    committed = release_format == "3"
+    return {"content_integrity": {
+                "status": "matches_expected_manifest_id", "expected_manifest": expected_manifest,
+                "release_format": release_format,
+                "uncommitted_sections": [] if committed else ["profiles"],
+                "unverified_supplementary": sorted(b.get("supplementary", {}))},
+            "authenticity": "not_established_no_signatures",
+            "approval": {"basis": "recorded_fixture_checks_only",
+                         "eligibility": "not_reevaluated_by_replay",
+                         "independence": _INDEPENDENCE_ASSURANCE[release_format],
+                         "profile_revisions": "committed" if committed else "not_committed",
+                         "real_world_qualification": "not_established"}}
+
+
 def replay_frozen(payload, expected_manifest):
     """Verify a frozen manifest and dependencies without a live ledger.
 
-    This reconstructs fixture bytes, not authentication or a fresh authorization.
+    This reconstructs fixture bytes and reports what was checked. It is content
+    integrity against a manifest ID held elsewhere, not authentication, a fresh
+    authorization or scholarly approval.
     """
     try:
-        b = json.loads(payload)
+        b = _parse(payload)
         m = b["manifest"]
         if digest(m) != expected_manifest or digest(b["snapshot"]) != m["snapshot"]:
             raise Refusal("invalid_historical_manifest")
-        snap = b["snapshot"]
-        if "independence" not in b or digest(b["independence"]) != m["independence"]:
+        release_format = _release_format(b)
+        if release_format != "1" and ("independence" not in b
+                                      or digest(b["independence"]) != m["independence"]):
             raise Refusal("invalid_historical_independence")
-        try:
-            _check_independence(b["independence"], m["snapshot"], b["artifacts"], m["reviews"],
-                                "non_independent_historical_review", "non_independent_historical_decision")
-        except Refusal:
-            raise
-        except (KeyError, TypeError, ValueError, IndexError, StopIteration) as exc:
-            raise Refusal("invalid_historical_independence") from exc
-        if digest(b["source_universes"]) != snap["source_digest"]:
+        supplementary = {"supplementary": b.get("supplementary", {})}
+        _shape({**b, **supplementary}, {**_bundle_shape(release_format), "supplementary": ("map", object)})
+        if release_format != "1":
+            try:
+                if release_format == "2a":
+                    _check_rendering_independence(b["independence"], m["reviews"],
+                                                  "non_independent_historical_review")
+                else:
+                    # Only declared artifacts: an unreferenced one is never consulted.
+                    declared = {a: b["artifacts"][a] for a in m["declared"]}
+                    _check_independence(b["independence"], m["snapshot"], declared, m["reviews"],
+                                        "non_independent_historical_review",
+                                        "non_independent_historical_decision")
+            except Refusal:
+                raise
+            except (KeyError, ValueError, IndexError, StopIteration) as exc:
+                raise Refusal("invalid_historical_independence") from exc
+        snap = b["snapshot"]
+        universes = b["source_universes"]
+        if digest(universes) != snap["source_digest"] or not all(map(_strictly_sorted, universes.values())):
             raise Refusal("invalid_historical_source")
-        if m["profile"] not in b["profiles"] or m["source"] not in b["source_universes"]:
+        profiles = b["profiles"]
+        if (m["profile"] not in profiles or m["source"] not in universes
+                or (release_format != "3" and not _strictly_sorted(profiles))
+                or not m["declared"] or not _strictly_sorted(m["declared"])):
             raise Refusal("invalid_historical_scope")
         active = dict(snap["active"])
+        if len(active) != len(snap["active"]):
+            raise Refusal("invalid_historical_policy")
         for r, sid in active.items():
             p, s = b["proposals"][r], b["scopes"][sid]
             if (p["ref"] != r or digest(s) != sid or s["proposal_digest"] != digest(p)
                     or s["source_digest"] != snap["source_digest"] or s["proposal"] != r
                     or s["unresolved"]):
                 raise Refusal("invalid_historical_policy")
+        if release_format == "3":
+            _check_profiles(b, active)
         for fid in snap["blockers"]:
             if digest(b["findings"][fid]) != fid:
                 raise Refusal("invalid_historical_finding")
-        if m["partial_scope"]:
-            part = b["partial"]
-            if digest(part) != m["partial_scope"] or part["declared"] != m["declared"] or part["snapshot"] != m["snapshot"]:
-                raise Refusal("invalid_historical_partial")
-        elif b["partial"] is not None:
-            raise Refusal("invalid_historical_partial")
+        _check_partial(b)
+        if not len(m["declared"]) == len(m["artifacts"]) == len(m["reviews"]):
+            raise Refusal("invalid_historical_artifact")
+        source = set(universes[m["source"]])
+        # What each occurrence is blocked and governed by, indexed once.
+        blocked, governing = set(), {}
+        for fid in snap["blockers"]:
+            f = b["findings"][fid]
+            if (f["profile"], f["source"]) == (m["profile"], m["source"]):
+                blocked.update(f["occurrences"])
+        for r, sid in active.items():
+            p, s = b["proposals"][r], b["scopes"][sid]
+            if (p["profile"], p["source"]) == (m["profile"], m["source"]):
+                ref = (r, digest(p), sid)
+                for o in set(s["included"]):
+                    governing.setdefault(o, []).append((p["rule"], ref))
         rows, covered = [], set()
-        for a, aid, rid in zip(m["declared"], m["artifacts"], m["reviews"], strict=True):
+        for a, aid, rid in zip(m["declared"], m["artifacts"], m["reviews"]):
             artifact, review = b["artifacts"][a], b["reviews"][rid]
             if (digest(artifact) != aid or artifact["id"] != a or digest(review) != rid
                     or review["artifact"] != a or review["disposition"] != "approved"
@@ -1362,31 +1734,33 @@ def replay_frozen(payload, expected_manifest):
                 raise Refusal("invalid_historical_artifact")
             occurrences = []
             for o in sorted(artifact["occurrences"]):
-                if o in covered or o not in b["source_universes"][m["source"]]:
+                if o in covered or o not in source:
                     raise Refusal("invalid_historical_coverage")
                 covered.add(o)
+                if o in blocked:
+                    raise Refusal("invalid_historical_blocker")
                 refs = {}
-                for fid in snap["blockers"]:
-                    f = b["findings"][fid]
-                    if (f["profile"], f["source"]) == (m["profile"], m["source"]) and o in f["occurrences"]:
-                        raise Refusal("invalid_historical_blocker")
-                for r, sid in active.items():
-                    p, s = b["proposals"][r], b["scopes"][sid]
-                    if (p["profile"], p["source"]) != (m["profile"], m["source"]) or o not in s["included"]:
-                        continue
-                    if p["rule"] in refs:
+                for rule, ref in governing.get(o, ()):
+                    if rule in refs:
                         raise Refusal("invalid_historical_conflict")
-                    refs[p["rule"]] = (r, digest(p), sid)
+                    refs[rule] = ref
                 occurrences.append([o, [refs[rule] for rule in sorted(refs)]])
             binding = digest({"artifact": aid, "source_digest": snap["source_digest"], "occurrences": occurrences})
             if review["binding"] != binding:
                 raise Refusal("invalid_historical_binding")
             rows.append({"artifact": a, "fixture_content": review["content"], "review": rid})
-        omitted = set(b["source_universes"][m["source"]]) - covered
-        if (not m["partial_scope"] and omitted) or (m["partial_scope"] and omitted != set(b["partial"]["omitted_occurrences"])):
+        recorded = release_format != "1"
+        chain = b["independence"]["reviews"] if recorded else b["reviews"]
+        if not _valid_review_chain(chain, m["reviews"], recorded):
+            raise Refusal("invalid_historical_review")
+        omitted = source - covered
+        if (not m["partial_scope"] and omitted) or (
+                m["partial_scope"] and omitted != set(b["partial"]["omitted_occurrences"])):
             raise Refusal("invalid_historical_coverage")
-        return encoded({"kind": "synthetic_rehearsal_only", "manifest": m, "artifacts": rows})
-    except (KeyError, TypeError, ValueError) as exc:
+        _check_closure(b, active, release_format)
+        return encoded({"kind": "synthetic_rehearsal_only", "manifest": m, "artifacts": rows,
+                        "assurance": _assurance(release_format, expected_manifest, b)})
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
         if isinstance(exc, Refusal):
             raise
         raise Refusal("invalid_or_missing_frozen_dependency") from exc

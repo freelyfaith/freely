@@ -1143,6 +1143,8 @@ _INJECTED = "test_lineage_and_independence.CompilerTests.test_T36_compiler_"
 STATE_INJECTED = {
     _INJECTED + "checks_the_predecessor_a_lower_tier_relies_on#1",
     _INJECTED + "rechecks_an_injected_non_independent_review#1",
+    *(f"test_release_strictness.StrictReadingTests.test_T41_I5_compile_refuses_the_same_injected_reviews#{n}"
+      for n in range(1, 5)),
 }
 
 

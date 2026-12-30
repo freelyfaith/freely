@@ -92,7 +92,8 @@ const usage = "usage: freely fixture-run | fixture-check | trace-check [--bundle
 // replay verifies a frozen synthetic bundle without a ledger. The expected
 // manifest ID must come from somewhere other than the bundle.
 func replay(r io.Reader, w io.Writer, manifest string) error {
-	payload, err := io.ReadAll(r)
+	// One byte past the bound is enough for replay to refuse an oversized input.
+	payload, err := io.ReadAll(io.LimitReader(r, decisions.MaxBundleBytes+1))
 	if err != nil {
 		return err
 	}

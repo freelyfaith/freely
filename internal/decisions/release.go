@@ -4,8 +4,10 @@ package decisions
 // synthetic rehearsal record; it authorizes nothing outside the fixture.
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // PartialScope is a steward's authorization of one exact selection and omission
@@ -34,6 +36,62 @@ type Manifest struct {
 	Custodian     string   `json:"custodian"`
 	PartialScope  *string  `json:"partial_scope"`
 	Independence  string   `json:"independence"` // digest of the frozen participation evidence
+	Format        int      `json:"format"`       // release format (RFD 0002 §8.1)
+	// Profiles lists every profile with its revision digest.
+	Profiles [][2]string `json:"profiles"`
+}
+
+// releaseFormat is the format compiled now. Earlier ones are only replayed.
+const releaseFormat = 3
+
+// profileRecord is the exact profile revision a release commits to: a synthetic
+// stand-in for RFD 0003 composition, holding only a profile's sources, authority
+// grants and effective decisions.
+type profileRecord struct {
+	Profile   string         `json:"profile"`
+	Sources   []string       `json:"sources"`
+	Grants    []profileGrant `json:"grants"`
+	Decisions [][4]string    `json:"decisions"` // source, rule, proposal, scope
+}
+
+type profileGrant struct {
+	Actor   string   `json:"actor"`
+	Role    string   `json:"role"`
+	Human   bool     `json:"human"`
+	Sources []string `json:"sources"`
+}
+
+func compareGrants(a, b profileGrant) int {
+	human := func(g profileGrant) int {
+		if g.Human {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(strings.Compare(a.Actor, b.Actor), strings.Compare(a.Role, b.Role),
+		cmp.Compare(human(a), human(b)), slices.Compare(a.Sources, b.Sources))
+}
+
+func (l *Ledger) profileRecord(name string, snap Snapshot) profileRecord {
+	r := profileRecord{Profile: name, Sources: []string{}, Grants: []profileGrant{}, Decisions: [][4]string{}}
+	for _, g := range l.grants {
+		if slices.Contains(g.Profiles, name) {
+			sources := sorted(g.Sources)
+			r.Grants = append(r.Grants, profileGrant{g.Actor, g.Role, g.Human, sources})
+			r.Sources = append(r.Sources, sources...)
+		}
+	}
+	slices.SortFunc(r.Grants, compareGrants)
+	r.Grants = slices.CompactFunc(r.Grants, func(a, b profileGrant) bool { return compareGrants(a, b) == 0 })
+	slices.Sort(r.Sources)
+	r.Sources = slices.Compact(r.Sources)
+	for _, binding := range snap.Active {
+		if p := l.proposals[binding[0]]; p.Profile == name {
+			r.Decisions = append(r.Decisions, [4]string{p.Source, p.Rule, binding[0], binding[1]})
+		}
+	}
+	slices.SortFunc(r.Decisions, func(a, b [4]string) int { return slices.Compare(a[:], b[:]) })
+	return r
 }
 
 // frozenAdoption is an adoption as evidence: what was known at the act, with the
@@ -55,17 +113,17 @@ type evidence struct {
 }
 
 type bundle struct {
-	Manifest        Manifest            `json:"manifest"`
-	SourceUniverses map[string][]string `json:"source_universes"`
-	Profiles        []string            `json:"profiles"`
-	Snapshot        Snapshot            `json:"snapshot"`
-	Proposals       map[string]Proposal `json:"proposals"`
-	Scopes          map[string]Scope    `json:"scopes"`
-	Findings        map[string]Finding  `json:"findings"`
-	Artifacts       map[string]Artifact `json:"artifacts"`
-	Reviews         map[string]Review   `json:"reviews"`
-	Partial         *PartialScope       `json:"partial"`
-	Independence    evidence            `json:"independence"`
+	Manifest        Manifest                 `json:"manifest"`
+	SourceUniverses map[string][]string      `json:"source_universes"`
+	Profiles        map[string]profileRecord `json:"profiles"`
+	Snapshot        Snapshot                 `json:"snapshot"`
+	Proposals       map[string]Proposal      `json:"proposals"`
+	Scopes          map[string]Scope         `json:"scopes"`
+	Findings        map[string]Finding       `json:"findings"`
+	Artifacts       map[string]Artifact      `json:"artifacts"`
+	Reviews         map[string]Review        `json:"reviews"`
+	Partial         *PartialScope            `json:"partial"`
+	Independence    evidence                 `json:"independence"`
 }
 
 // selection checks a declared release scope and reports what it leaves out.
@@ -204,34 +262,38 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 		counted, artifactDigests = append(counted, approvals[id]), append(artifactDigests, d)
 		artifacts[id] = l.artifacts[id]
 	}
-	proof, err := l.independenceEvidence(counted)
+	gathered, err := l.independenceEvidence(counted)
 	if err != nil {
 		return "", err
 	}
-	generic, err := parsed(map[string]any{"evidence": proof, "artifacts": artifacts, "reviews": counted})
-	if err != nil {
+	if err := l.recheck(gathered, artifacts, counted); err != nil {
 		return "", err
 	}
-	if err := checkIndependence(get(generic, "evidence"), l.head, get(generic, "artifacts"), get(generic, "reviews"),
-		"independent_rendering_review_required", "independent_governing_judgment_required"); err != nil {
-		return "", err
-	}
-	proofDigest, err := Digest(proof)
-	if err != nil {
-		return "", err
-	}
-	manifest := Manifest{Snapshot: l.head, Profile: profile, Source: source, Declared: selected, Reviews: counted,
-		PartialReason: reason, Artifacts: artifactDigests, Custodian: custodian, PartialScope: clonePtr(partialScope),
-		Independence: proofDigest}
-	ref, err := Digest(manifest)
+	proofDigest, err := Digest(gathered)
 	if err != nil {
 		return "", err
 	}
 	// The bundle is captured at authorization; replay never consults live heads.
 	snap := l.snapshots[l.head]
-	b := bundle{Manifest: manifest, SourceUniverses: l.universes, Profiles: keys(l.profiles), Snapshot: snap,
+	records, revisions := map[string]profileRecord{}, [][2]string{}
+	for _, name := range keys(l.profiles) {
+		records[name] = l.profileRecord(name, snap)
+		revision, err := Digest(records[name])
+		if err != nil {
+			return "", err
+		}
+		revisions = append(revisions, [2]string{name, revision})
+	}
+	manifest := Manifest{Snapshot: l.head, Profile: profile, Source: source, Declared: selected, Reviews: counted,
+		PartialReason: reason, Artifacts: artifactDigests, Custodian: custodian, PartialScope: clonePtr(partialScope),
+		Independence: proofDigest, Format: releaseFormat, Profiles: revisions}
+	ref, err := Digest(manifest)
+	if err != nil {
+		return "", err
+	}
+	b := bundle{Manifest: manifest, SourceUniverses: l.universes, Profiles: records, Snapshot: snap,
 		Proposals: map[string]Proposal{}, Scopes: map[string]Scope{}, Findings: map[string]Finding{},
-		Artifacts: artifacts, Reviews: map[string]Review{}, Partial: partial, Independence: proof}
+		Artifacts: artifacts, Reviews: map[string]Review{}, Partial: partial, Independence: gathered}
 	for _, binding := range snap.Active {
 		b.Proposals[binding[0]] = l.proposals[binding[0]]
 		b.Scopes[binding[1]] = l.scopes[binding[1]]
@@ -242,7 +304,7 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 	for _, id := range counted {
 		b.Reviews[id] = l.reviews[id]
 	}
-	generic, err = parsed(b)
+	generic, err := parsed(b)
 	if err != nil {
 		return "", err
 	}
@@ -287,6 +349,9 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 			e.Scopes[binding[1]] = l.scopes[binding[1]]
 		}
 		if len(snap.Disposition) > 0 && snap.Disposition[0] == "adopt" {
+			if len(snap.Disposition) < 3 {
+				return e, refuse("invalid_release_history")
+			}
 			plan, materiality := snap.Disposition[1], snap.Disposition[2]
 			record, known := l.adoptions[head]
 			if !known {
@@ -303,6 +368,35 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 		}
 	}
 	return e, nil
+}
+
+// recheck runs the independence and predecessor rules replay will apply, over
+// the evidence about to be frozen: release never relies on an earlier gate.
+func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, counted []string) error {
+	raw, err := parsed(gathered)
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(gathered)
+	if err != nil {
+		return err
+	}
+	var read proof
+	if err := json.Unmarshal(encoded, &read); err != nil {
+		return err
+	}
+	chained := false
+	if err := guard("invalid_historical_independence", func() {
+		checkIndependence(raw, read, l.head, artifacts, counted,
+			"independent_rendering_review_required", "independent_governing_judgment_required")
+		chained = validReviewChain(read.Reviews, counted, true)
+	}); err != nil {
+		return err
+	}
+	if !chained {
+		return refuse("invalid_release_review")
+	}
+	return nil
 }
 
 // ExportRelease returns a copy of the frozen bundle of a manifest.

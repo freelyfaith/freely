@@ -70,8 +70,11 @@ func edited(t *testing.T, frozen []byte, manifest string, recommit bool, mutate 
 		m["independence"] = must(Digest(b["independence"]))
 		manifest = must(Digest(m))
 	}
-	raw := must(json.Marshal(b))
-	return raw, manifest
+	var written any
+	again := json.NewDecoder(bytes.NewReader(must(json.Marshal(b))))
+	again.UseNumber()
+	ok(t, again.Decode(&written))
+	return canonical(written), manifest
 }
 
 func obj(v map[string]any, keys ...string) map[string]any {
@@ -335,7 +338,15 @@ func TestReplayRefusesAlteredMissingAndExtraRecords(t *testing.T) {
 		return func(b map[string]any) { delete(obj(b, record), anyKey(obj(b, record))) }
 	}
 	extra := func(record string) func(map[string]any) {
-		return func(b map[string]any) { obj(b, record)["extra"] = map[string]any{} }
+		return func(b map[string]any) {
+			table := obj(b, record)
+			if len(table) == 0 {
+				table["extra"] = map[string]any{"target": "x", "proposal_digest": "x", "profile": "P", "source": "S",
+					"occurrences": []any{}, "reviewer": "x", "reason": "x"}
+				return
+			}
+			table["extra"] = table[anyKey(table)]
+		}
 	}
 	for name, c := range map[string]struct {
 		code   string
@@ -344,12 +355,12 @@ func TestReplayRefusesAlteredMissingAndExtraRecords(t *testing.T) {
 		"manifest":    {"invalid_historical_manifest", func(b map[string]any) { obj(b, "manifest")["custodian"] = "x" }},
 		"snapshot":    {"invalid_historical_manifest", func(b map[string]any) { obj(b, "snapshot")["source_digest"] = "x" }},
 		"universes":   {"invalid_historical_source", func(b map[string]any) { obj(b, "source_universes")["S"] = []any{"a"} }},
-		"profiles":    {"invalid_historical_scope", func(b map[string]any) { b["profiles"] = []any{"Q"} }},
+		"profiles":    {"invalid_historical_schema", func(b map[string]any) { b["profiles"] = []any{"Q"} }},
 		"proposal":    {"invalid_historical_policy", alter("proposals", "value")},
 		"scope":       {"invalid_historical_policy", alter("scopes", "reviewer")},
 		"artifact":    {"invalid_historical_artifact", alter("artifacts", "profile")},
 		"review":      {"invalid_historical_artifact", alter("reviews", "content")},
-		"partial":     {"invalid_historical_partial", func(b map[string]any) { b["partial"] = map[string]any{} }},
+		"partial":     {"invalid_or_missing_frozen_dependency", func(b map[string]any) { b["partial"] = map[string]any{} }},
 		"no proposal": {"invalid_or_missing_frozen_dependency", drop("proposals")},
 		"no scope":    {"invalid_or_missing_frozen_dependency", drop("scopes")},
 		// The independence re-check reads the artifacts first.
@@ -358,7 +369,7 @@ func TestReplayRefusesAlteredMissingAndExtraRecords(t *testing.T) {
 		"no snapshot":    {"invalid_or_missing_frozen_dependency", func(b map[string]any) { delete(b, "snapshot") }},
 		"no evidence":    {"invalid_historical_independence", func(b map[string]any) { delete(b, "independence") }},
 		"evidence log":   {"invalid_historical_independence", func(b map[string]any) { obj(b, "independence")["log"] = []any{} }},
-		"evidence extra": {"invalid_historical_independence", extra("independence")},
+		"evidence extra": {"invalid_historical_independence", func(b map[string]any) { obj(b, "independence")["extra"] = 1 }},
 		"float":          {"unsupported_fixture_encoding", func(b map[string]any) { b["extra"] = 1.5 }},
 		"extra top":      {"unreferenced_frozen_dependency", func(b map[string]any) { b["extra"] = 1 }},
 		"extra proposal": {"unreferenced_frozen_dependency", extra("proposals")},
@@ -496,7 +507,8 @@ func TestReplayTiesASelectionToItsPosition(t *testing.T) {
 func TestReplayRefusesAForgedBlockedSnapshot(t *testing.T) {
 	l := governedRelease(t)
 	manifest := must(compileBoth(l, approveAll(t, l)))
-	finding := map[string]any{"target": "D@1", "profile": "P", "source": "S", "occurrences": []any{"a"}}
+	finding := map[string]any{"target": "D@1", "profile": "P", "source": "S", "occurrences": []any{"a"},
+		"proposal_digest": "x", "reviewer": "r2", "reason": "forged"}
 	payload, id := edited(t, must(l.ExportRelease(manifest)), manifest, true, func(b map[string]any) {
 		fid := must(Digest(finding))
 		obj(b, "findings")[fid] = finding

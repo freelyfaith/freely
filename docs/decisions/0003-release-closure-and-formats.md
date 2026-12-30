@@ -1,0 +1,73 @@
+# Engineering decision 0003 — Release closure, profile commitment and formats
+
+- Status: the project owner ruled, on December 29, 2026, that unreferenced
+  records and an uncommitted profile list are defects, and required strict
+  closure, a manifest committing to exact profile revisions, separate integrity,
+  authenticity and approval claims, and preserved historical releases. The design
+  choices below are implementer decisions that the owner has not yet accepted.
+- Scope: Python reference and Go implementation; RFD 0002 §8.1 states the contract.
+- Revisit when RFD 0003 profile compositions, signatures or a frozen artifact
+  index are implemented.
+
+## Problem
+
+Both replayers accepted a bundle whose profile list had been altered, and the
+reference accepted records nothing referred to. An independent review then found
+that reading untrusted JSON with a dynamic language's coercions let the two
+implementations disagree (a number and a boolean as the same actor; a mapping as
+a disposition), that repeated keys hid records under an unchanged manifest ID,
+and that lower-tier reviews and partial authorizations were barely checked.
+
+## Decision
+
+- **Format 3** adds `format` and `profiles` (every profile name with a revision
+  digest) to the manifest, and the bundle's `profiles` section holds the records.
+- **A profile revision** is a digest of the profile's name, sources, authority
+  grants and effective decisions in the released snapshot. Nothing earlier in the
+  prototype identified a revision; profiles were names derived from grants. This
+  is a stand-in, not an RFD 0003 composition. A grant change on any profile,
+  including one with no release, changes the release identity.
+- **Closure** is exact key sets for every record and every map, in the bundle and
+  in the participation evidence. `supplementary` is the only designated section
+  outside it.
+- **Strict reading** happens before interpretation: canonical bytes, fixed field
+  sets and exact types, integers up to 2^53, at most 32 levels and 8 MiB. There
+  is no refusal that only one implementation has.
+- **Formats** are told apart by the manifest's field set:
+
+  | Format | Exported by | Manifest adds | Replay reports independence | Profile revisions |
+  | --- | --- | --- | --- | --- |
+  | 1 | `965617d` (`main`, PR #16) | — | `not_recorded` | `not_committed` |
+  | 2a | `5526b67` (intermediate commit) | `independence` | `rendering_reviews_only` | `not_committed` |
+  | 2 | `cf4aa63` onwards | `independence` | `rechecked` | `not_committed` |
+  | 3 | current | `format`, `profiles` | `rechecked` | `committed` |
+
+  `tests/fixtures/releases/` holds releases exported by the named code. Only
+  format 3 is compiled.
+
+## Alternatives considered
+
+- **Refuse earlier formats.** The previous code did this to format 1; valid
+  history would be unreconstructable.
+- **Upgrade old bundles.** It would assert commitments nobody made.
+- **Commit to profile names only.** A name does not identify a revision.
+- **Freeze the artifact index** to verify partial omissions. It puts unreleased
+  artifacts in every bundle; deferred.
+- **Ignore unknown records.** An ignored record can be read by someone as approved.
+
+## Limits
+
+- No signatures or authenticated identity. Integrity is relative to a manifest ID
+  held elsewhere.
+- Replay does not re-evaluate grants: not the reviewers', the custodian's or the
+  authorizing steward's.
+- A partial authorization's omitted artifact IDs and dependency index are
+  committed but cannot be recomputed.
+- Format 1 and 2a releases keep what they lack: format 1 records no participation
+  evidence, so a lower-tier review's predecessor is named but not checked; 2a
+  records nothing about adoptions. Earlier formats do not commit to their profile
+  list.
+- Earlier formats are now read as strictly as format 3. Genuine exports are
+  canonical; a re-serialized copy is refused.
+- Size and depth bounds are fixture engineering limits, not a production design.
+  Work over long snapshot histories is not linear.

@@ -17,6 +17,14 @@ type Participation struct {
 	Proposal, Actor, Kind, Other string
 }
 
+// UnmarshalJSON reads the reference's tuple.
+func (p *Participation) UnmarshalJSON(raw []byte) error {
+	var x [4]string
+	err := json.Unmarshal(raw, &x)
+	p.Proposal, p.Actor, p.Kind, p.Other = x[0], x[1], x[2], x[3]
+	return err
+}
+
 // MarshalJSON matches the reference's tuple.
 func (p Participation) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]string{p.Proposal, p.Actor, p.Kind, p.Other})
@@ -192,6 +200,18 @@ type selection struct {
 
 // MarshalJSON matches the reference's tuple.
 func (s selection) MarshalJSON() ([]byte, error) { return json.Marshal([]any{s.Who, s.Cut}) }
+
+// UnmarshalJSON reads the reference's tuple.
+func (s *selection) UnmarshalJSON(raw []byte) error {
+	var x [2]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &s.Who); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[1], &s.Cut)
+}
 
 // adoption freezes what was known when a steward adopted, so that a release can
 // re-check the act as it stood.

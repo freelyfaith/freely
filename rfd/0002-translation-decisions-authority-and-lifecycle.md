@@ -2,7 +2,7 @@
 rfd: "0002"
 title: Translation Decisions, Authority, and Lifecycle
 status: Discussion
-revision: "0.4"
+revision: "0.5"
 project: Freely
 url: "/rfd/0002/"
 date: 2026-12-29
@@ -15,7 +15,7 @@ date: 2026-12-29
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.4 |
+| Revision | 0.5 |
 | Depends on | [RFD 0001 — An Open Architecture for Scripture Translation](/rfd/0001/), especially §§3.3, 4, 5.2–5.3, 7–10 |
 | Decision sought | Authorize a bounded engineering rehearsal of the lifecycle, subject to eventual scholarly and governance approval |
 | Scope | Shared evidence, edition-specific translation decisions, applicability, review, dependency impact and release integrity |
@@ -246,6 +246,26 @@ Coverage is an explicit assembly, not merely a union of occurrence IDs. Reject d
 
 Historical reconstruction is a separate command against a previously frozen/approved manifest and dependencies, not current-policy resolution. It does not authorize republishing a withdrawn version as current. Preserve correction/withdrawal status in discovery. Same frozen inputs and build configuration must reproduce bytes (except documented volatile metadata). Export the exact manifest and necessary content-addressed records; a fresh process must reconstruct against the expected manifest digest without consulting mutable current state. Verify digest links and reject altered payloads or missing dependencies. This is historical integrity, not renewed authority or proof of scholarly review.
 
+### 8.1 Release closure, commitment and replay assurance
+
+A frozen release is a manifest and the records it reaches. The manifest ID is the digest of the manifest, held by the consumer outside the bundle.
+
+**Commitment.** The manifest commits, directly or through a committed record, to every dependency: the governance snapshot and through it the source universes, active proposals, scopes and blockers; the declared artifacts and their counted reviews; the partial authorization; the participation evidence; and **the complete list of profiles with the exact revision of each**. A profile revision is identified by a digest of its content, never by its name. Until RFD 0003 compositions exist, the synthetic content is the profile's sources, authority grants and effective decisions; it does not stand for canon, textual base, methodology or register choices.
+
+**Closure.** Every record in a bundle MUST be referenced directly or transitively by the manifest, in every collection and map, with exactly the fields its type defines. The one exception is material placed in a section explicitly designated as supplementary. It is outside the verified closure: verification never reads it and reports it as unverified. Anything else unexplained is refused.
+
+**Strict reading.** A bundle is read only as its canonical encoding, with typed values. A repeated key, alternative spacing or spelling, a value of another type that a language might treat as equal, a number outside the bounded integer range, or an oversized or over-nested input is refused, not interpreted.
+
+**Recorded authorization.** Replay checks that a partial authorization names this snapshot, profile, source, selection and reason and was not given by the release custodian; and that every review below full tier rests on an approved review of the same artifact, unchanged for mechanical carry-forward. It cannot recompute the artifacts a partial authorization omitted, because a bundle does not carry the artifact index.
+
+**Three different claims.** Replay output states each separately and none implies another.
+
+1. **Content integrity:** the bytes match what the externally held manifest ID commits to.
+2. **Authenticity:** not established. There are no signatures; anyone who can replace the trusted manifest ID can fabricate a consistent history.
+3. **Approval:** only recorded eligibility and independence checks, as far as the format froze their inputs. It is not re-evaluated authority or real-world scholarly qualification.
+
+**Earlier formats.** A release format is identified by the manifest's exact field set, which its ID commits to. An earlier valid release remains reconstructable under its original ID with the weaker assurance it actually carries. It is never upgraded in place, and a newer release cannot be read as an older one under the same ID.
+
 ## 9. Worked example: Genesis 1:2
 
 Use primary hypothetical research profile P, pinned Hebrew fixture snapshot S, occurrence g1 for the relevant expression in Genesis 1:2 and scope-only second profile Q. Actual contextual senses require qualified source review; neither a Spirit nor a wind rendering is endorsed. A and B are abstract rendering labels under the test assumption that both have been judged admissible. If no real reviewer finds an alternative warranted, retain the warranted rendering and use an artificial policy fixture for mechanics.
@@ -356,6 +376,16 @@ Lineage and independence (§3.3):
 | T35 | Excluded authority rejects then approves; adopting steward or retention participant approves a rendering | Approval refused, negative dispositions accepted; no exclusion from unrelated, other-profile or distinct proposals |
 | T36 | Non-independent review, adoption or counted source judgment placed past its gate; lower tier relying on a non-independent review; altered or missing participation evidence | Compilation and frozen replay refuse with stable codes |
 
+Release closure and replay (§8.1):
+
+| ID | Scenario | Observable result |
+| --- | --- | --- |
+| T37 | Add an unreferenced, unknown-field or repeated record to any collection; remove a needed one; place material in the supplementary section | Refused with a stable code; supplementary material changes nothing and is reported unverified |
+| T38 | Substitute, add, drop or reorder a profile or its revision; change authority on a profile the release does not use | Refused under the manifest ID; a re-committed profile must still agree with the snapshot; a different configuration has a different release ID |
+| T39 | Move an approval or decision reference from another profile or a superseded state into a release | Refused at compilation and replay |
+| T40 | Replay releases exported by earlier formats; strip a current release to an earlier shape | Earlier releases reconstruct with their own, weaker assurance; a stripped release does not match its ID |
+| T41 | Mistyped, re-encoded, unbounded or predecessor-less input; partial authorization that does not match its release | Refused identically by every implementation, without coercion |
+
 Additional contract acceptance targets (not implemented by declaring them in this RFD):
 
 | ID | Scenario | Observable result |
@@ -381,6 +411,8 @@ Accept or revise the proposed role boundaries, active-versus-historical semantic
 This RFD does not ratify a specific rendering or license, appoint a real steward, authorize a Bible edition, or supersede publication gates. Its contribution is an executable decision contract to test.
 
 ### Revision history
+
+- **0.5 — December 29, 2026:** Require strict release closure, commit the manifest to every profile and exact profile revision, read bundles strictly, separate content integrity from authenticity and recorded approval, and keep earlier release formats reconstructable with their weaker assurance (§8.1, T37–T41).
 
 - **0.4 — December 29, 2026:** Make lineage survival, settled scope conflicts and contextual independence explicit (§3.3) after adversarial review showed re-proposal, uncontested replacement and role-only checks could evade them. Adds distinctness determination and settlement reconsideration, release-time independence evidence and tests T32–T36. Earlier commitments are tightened, not withdrawn.
 

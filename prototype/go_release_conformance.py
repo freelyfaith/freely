@@ -4,8 +4,9 @@
 reference traces (`freely trace-check --bundles`). They must be byte-identical
 to the reference's exports of the same scenarios, and each side must replay the
 other's in a fresh process. Exported bundles are then altered, and both
-replayers must give the same refusal code or the same bytes. The two Go-only
-refusals are listed in GO_ONLY. Synthetic fixtures only.
+replayers must give the same refusal code or the same bytes: neither has a
+refusal of its own. Releases of earlier formats, exported by the code that
+defined them, are altered the same way. Synthetic fixtures only.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -18,14 +19,15 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from prototype.decision_lifecycle import Refusal, digest, encoded, replay_frozen  # noqa: E402
+from prototype.decision_lifecycle import (  # noqa: E402
+    MAX_BUNDLE_BYTES, Refusal, digest, encoded, replay_frozen,
+)
 from prototype.go_trace_conformance import record  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 REPLAY = ("import sys; from prototype.decision_lifecycle import replay_frozen; "
           "sys.stdout.buffer.write(replay_frozen(sys.stdin.buffer.read(), sys.argv[1]))")
-# Go may refuse what the reference accepts, only with these codes.
-GO_ONLY = ("unreferenced_frozen_dependency", "unsupported_fixture_encoding")
+HISTORICAL = sorted((ROOT / "tests" / "fixtures" / "releases").glob("format-*.json"))
 RECORDS = ("manifest", "source_universes", "profiles", "snapshot", "proposals", "scopes",
            "findings", "artifacts", "reviews", "partial", "independence")
 
@@ -35,6 +37,11 @@ def python_releases():
     kept = {t["name"] for t in traces}
     return {(manifest, payload) for ledger, trace in recorder.ledgers.values()
             if trace["name"] in kept for manifest, payload in ledger._frozen.items()}
+
+
+def historical_releases():
+    return [(r["manifest_id"], r["bundle"].encode()) for path in HISTORICAL
+            for r in json.loads(path.read_text())["releases"]]
 
 
 def python_outcome(payload, manifest):
@@ -83,9 +90,14 @@ def addressed(before, after):
     def records(b):
         e = b.get("independence") or {}
         for place in (b, e):
-            for name in ("proposals", "scopes", "findings", "artifacts", "reviews", "ancestry"):
-                for key, value in (place.get(name) or {}).items():
-                    yield (id(place) == id(e), name, key), value
+            for name in ("proposals", "scopes", "findings", "artifacts", "reviews", "ancestry", "profiles"):
+                table = place.get(name)
+                if isinstance(table, dict):  # the profile list of earlier formats is not
+                    for key, value in table.items():
+                        yield (id(place) == id(e), name, key), value
+        for head, record in (e.get("adoptions") or {}).items():
+            for name in ("plan", "materiality"):
+                yield (True, name, head), record.get(name)
         for name in ("snapshot", "partial", "independence"):
             yield (False, name, ""), b.get(name)
 
@@ -130,7 +142,21 @@ def node(bundle, path):
 
 
 JUNK = (None, True, False, 0, 1, 3, 99, -1, "", "x", "approved", "rejected", "D@1", "g1", "steward",
-        "source-reviewer", "scoped", "authored", [], {}, ["g1"], ["x", "x"], [["a", "b", "c"]], {"x": 1})
+        "source-reviewer", "scoped", "authored", "adopt", "\x001", [], {}, ["g1"], ["x", "x"], [["a", "b", "c"]],
+        {"x": 1}, [None], [["adopt"]], 10 ** 30, 2 ** 53)
+
+
+def twin(value):
+    """The same value in a type a loose reading would treat as equal or alike."""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return bool(value) if value in (0, 1) else str(value)
+    if isinstance(value, str):
+        return [value] if value else False
+    if isinstance(value, list):
+        return {str(i): v for i, v in enumerate(value)}
+    return 0 if value is None else list(value)
 
 
 def mutate(bundle, path, operation, value, rng):
@@ -141,6 +167,8 @@ def mutate(bundle, path, operation, value, rng):
         del parent[path[-1]]
     elif operation == "set" and path:
         parent[path[-1]] = value
+    elif operation == "confuse" and path:
+        parent[path[-1]] = twin(target)
     elif operation == "add" and isinstance(target, dict):
         target["extra"] = value if not target or rng.random() < .5 else target[rng.choice(sorted(target))]
     elif operation == "add" and isinstance(target, list):
@@ -160,15 +188,20 @@ def structured(releases, rng, stride):
     """One alteration of each kind for every record type of a few varied bundles."""
     def richness(item):
         b = json.loads(item[1])
-        return sum(bool(b[k]) for k in RECORDS) + bool(b["independence"]["adoptions"]) + any(
-            a["adjudications"] for a in b["independence"]["adoptions"].values())
+        adoptions = b.get("independence", {}).get("adoptions", {})
+        return sum(bool(b.get(k)) for k in RECORDS) + bool(adoptions) + any(
+            a["adjudications"] for a in adoptions.values())
 
     ranked = sorted(releases, key=lambda item: (-richness(item), len(item[1]), item[0]))
     chosen = ranked[:2] + [next(i for i in ranked if json.loads(i[1])[k]) for k in ("partial", "findings")]
+    # The last release of each earlier format has a predecessor and a successor decision.
+    chosen += [(r["manifest_id"], r["bundle"].encode())
+               for path in HISTORICAL for r in json.loads(path.read_text())["releases"][-1:]]
     turn = 0
     for manifest, payload in chosen:
         for path in paths(json.loads(payload)):
-            for operation, value in (("delete", None), ("set", None), ("set", "x"), ("set", 3), ("add", "x")):
+            for operation, value in (("delete", None), ("set", None), ("set", "x"), ("set", 3), ("add", "x"),
+                                     ("confuse", None)):
                 for mode in ("plain", "recommitted", "rechained"):
                     turn += 1
                     if turn % stride:
@@ -183,7 +216,8 @@ def fuzzed(releases, rng, count):
         manifest, payload = rng.choice(small)
         bundle = json.loads(payload)
         nodes = list(paths(bundle))
-        edits = [(rng.choice(nodes), rng.choice(("delete", "set", "set", "add", "drop", "reverse", "insert")),
+        edits = [(rng.choice(nodes), rng.choice(("delete", "set", "set", "add", "drop", "reverse", "insert",
+                                                   "confuse")),
                   rng.choice(JUNK)) for _ in range(rng.choice((1, 1, 1, 2, 3)))]
         # Half of the alterations copy a value that occurs elsewhere in the bundle.
         edits = [(p, o, node(bundle, rng.choice(nodes)) if rng.random() < .5 else v) for p, o, v in edits]
@@ -210,7 +244,7 @@ def alter(manifest, payload, edits, mode, rng):
 
 
 def raw_cases(releases):
-    """Byte-level alterations, including the inputs only Go refuses."""
+    """Byte-level alterations: everything but the canonical encoding is refused."""
     manifest, payload = min(releases, key=lambda item: (len(item[1]), item[0]))
     for label, bad in (("empty", b""), ("truncated", payload[:-1]), ("trailing", payload + b"{}"),
                        ("array", b"[]"), ("text", b'"x"'), ("null", b"null"), ("latin1", b'{"manifest":"\xff"}'),
@@ -219,7 +253,13 @@ def raw_cases(releases):
     yield "respaced", json.dumps(json.loads(payload), indent=1).encode(), manifest, manifest, payload
     yield "duplicate key", b'{"profiles":[],' + payload[1:], manifest, manifest, payload
     for label, bad in (("float", payload[:-1] + b',"z":1.5}'), ("surrogate", payload[:-1] + b',"z":"\\ud800"}'),
-                       ("bom", b"\xef\xbb\xbf" + payload)):
+                       ("bom", b"\xef\xbb\xbf" + payload), ("utf16", payload.decode().encode("utf-16")),
+                       ("escaped duplicate", b'{"\\u006danifest":{},' + payload[1:]),
+                       ("newline", payload + b"\n"), ("nan", payload[:-1] + b',"z":NaN}'),
+                       ("big", payload[:-1] + b',"z":' + b"9" * 5000 + b"}"),
+                       ("negative zero", payload[:-1] + b',"z":-0}'),
+                       ("deep", payload[:-1] + b',"z":' + b"[" * 100000 + b"]" * 100000 + b"}"),
+                       ("oversize", b" " * (MAX_BUNDLE_BYTES + 1))):
         yield label, bad, manifest, manifest, payload
     bundle = json.loads(payload)
     bundle["reviews"][bundle["manifest"]["reviews"][0]]["content"] = "é\u2028\x01\""
@@ -261,7 +301,8 @@ def main():
     python = python_releases()
     if not python or go != python:
         raise SystemExit(f"exports differ: {len(python - go)} only in Python, {len(go - python)} only in Go")
-    for manifest, payload in sorted(go):
+    earlier = historical_releases()
+    for manifest, payload in sorted(go) + earlier:
         expected = replay_frozen(payload, manifest)
         for command in ([sys.executable, "-B", "-c", REPLAY, manifest], [binary, "replay", "--manifest", manifest]):
             done = subprocess.run(command, input=payload, capture_output=True, cwd=ROOT)
@@ -275,6 +316,7 @@ def main():
         yield from raw_cases(python)
         yield from structured(python, rng, args.stride)
         yield from fuzzed(python, rng, args.fuzz)
+        yield from fuzzed(set(earlier), rng, args.fuzz // 4)
 
     total = 0
     for (label, payload, manifest, original, before), want, got in compare(binary, cases()):
@@ -282,24 +324,23 @@ def main():
         # Content the reference accepts altered under the original manifest ID.
         if want[0] == "ok" and manifest == original:
             changed = differences(before, payload)
+            # Earlier formats never committed to their profile list, and replay says so.
+            if changed == "profiles" and b'"uncommitted_sections":["profiles"]' in want[1]:
+                changed = "profiles (uncommitted in this format)"
             if changed:
                 accepted.setdefault(changed, set()).add(got[0] if got[0] == "ok" else got[1])
         if want == got:
             kind = "same: " + (want[1] if want[0] == "refused" else want[0])
-        elif got[0] == "refused" and got[1] in GO_ONLY:
-            kind = f"go only: {got[1]} (reference {want[0]} {want[1] if want[0] != 'ok' else ''})"
-        elif want[0] == "crash" and got[0] == "refused":
-            kind = f"reference crash {want[1]}: go {got[1]}"
         else:
             kind = "MISMATCH"
             failures.append((label, manifest, str(want)[:200], str(got)[:200], payload.decode(errors="replace")))
         counts[kind] = counts.get(kind, 0) + 1
-    # "profiles" is a list nothing commits to; other altered records that the
-    # reference accepts must be refused by Go.
+    # Under an accepted manifest ID only material reported as unverified may differ.
     for changed, results in accepted.items():
-        if changed != "profiles" and "ok" in results:
+        if changed not in ("supplementary", "profiles (uncommitted in this format)"):
             failures.append(("altered content accepted by both", changed, "ok", "ok", ""))
     print(json.dumps({"kind": "synthetic_conformance_only", "releases": len(go), "seed": args.seed,
+                      "earlier_format_releases": len(earlier),
                       "reference_accepts_altered": {k: sorted(v) for k, v in sorted(accepted.items())},
                       "altered_bundles": total, "outcomes": dict(sorted(counts.items())),
                       "mismatches": len(failures)}, indent=1))
