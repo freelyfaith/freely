@@ -25,7 +25,7 @@ func small(t *testing.T) Fixture {
 	return Fixture{
 		Kind: FixtureKind, Universes: universes, Profiles: []string{"P", "Q"},
 		ProfileSources: [][2]string{{"P", "S"}, {"Q", "S"}},
-		Head: mustDigest(t, snap), Snapshot: snap,
+		Head:           mustDigest(t, snap), Snapshot: snap,
 		Proposals: map[string]Proposal{p.Ref: p}, States: map[string]string{p.Ref: "adopted"},
 		Scopes: map[string]Scope{scope: s}, ScopeHeads: map[string][]string{p.Ref: {scope}},
 		PriorMateriality: []string{p.Ref}, Findings: map[string]Finding{},
@@ -94,17 +94,23 @@ func TestPreviewDoesNotMutate(t *testing.T) {
 	if err != nil || len(result.Affected) != 2 || result.Affected[0] != (Affected{"P:a", Targeted}) || result.Affected[1] != (Affected{"P:b", Full}) {
 		t.Fatalf("wrong tier/scope %+v, %v", result, err)
 	}
-	if mustDigest(t, f) != before { t.Fatal("preview mutated fixture") }
+	if mustDigest(t, f) != before {
+		t.Fatal("preview mutated fixture")
+	}
 	f.PriorMateriality = append(f.PriorMateriality, p.Ref)
-	if _,err = f.Preview(r); err == nil || err.Error() != "unsupported_materiality_history" {
+	if _, err = f.Preview(r); err == nil || err.Error() != "unsupported_materiality_history" {
 		t.Fatalf("unsupported prior escalation allowed: %v", err)
 	}
 }
 
 func TestRestrictedDigestAndDecode(t *testing.T) {
-	if _, err := Digest(map[string]string{"a": "π"}); err == nil { t.Fatal("unsupported non-ASCII payload") }
+	if _, err := Digest(map[string]string{"a": "π"}); err == nil {
+		t.Fatal("unsupported non-ASCII payload")
+	}
 	var r Request
 	for _, raw := range []string{`{"operation":"resolve","unexpected":"x"}`, `{} {}`} {
-		if err := Decode(strings.NewReader(raw), &r); err == nil { t.Fatalf("accepted malformed input %s", raw) }
+		if err := Decode(strings.NewReader(raw), &r); err == nil {
+			t.Fatalf("accepted malformed input %s", raw)
+		}
 	}
 }
