@@ -1,0 +1,38 @@
+package decisions
+
+// StateDigest is the canonical observable ledger state compared, call by call,
+// with prototype/go_trace_conformance.py. Keep both definitions identical.
+func (l *Ledger) StateDigest() (string, error) {
+	transitions := map[string][]any{}
+	for head, t := range l.transitions {
+		transitions[head] = t.record()
+	}
+	none := []string{}
+	return Digest(map[string]any{
+		"head": l.head, "index": l.Index(), "artifacts": keys(l.artifacts),
+		"records": map[string]any{
+			"proposals": keys(l.proposals), "scopes": keys(l.scopes), "plans": keys(l.plans),
+			"materiality": keys(l.materiality), "snapshots": keys(l.snapshots), "findings": keys(l.findings),
+			// Not ported yet; a trace is truncated before it could create these.
+			"reviews": none, "partial_scopes": none, "manifests": none,
+		},
+		"states": l.states, "scope_heads": l.scopeHeads, "scope_authority": l.scopeAuthority,
+		"materiality_heads": l.materialityHeads, "review_heads": l.reviewHeads,
+		"adjudicators":      map[string]any{"scope": l.scopeAdjudicator, "materiality": l.planAdjudicator},
+		"adopted_authority": l.adoptedAuthority, "transitions": transitions, "questions": l.questions,
+		"observations": l.observations, "observation_ids": keys(l.observationIDs),
+		"blockers": l.snapshots[l.head].Blockers,
+	})
+}
+
+// record mirrors the reference's (before, plan, judgment) tuple, where a
+// transition without an impact plan holds None rather than "".
+func (t transition) record() []any {
+	optional := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	return []any{t.before, optional(t.plan), optional(t.materiality)}
+}

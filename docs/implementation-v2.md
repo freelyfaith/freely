@@ -60,11 +60,72 @@ unsupported materiality history and blocked preview. Core Go tests have separate
 small expected outputs and tamper checks. No fixture approval establishes real
 authority. The synthetic snapshot digest and reference-format proposal/scope hashes
 match for this restricted encoding; don't claim general canonical JSON or
-verification of the event chain. Tests exercise one transition only. In particular
-a preview is labeled minimum impact, **not an adoption-ready plan** and has no
-approval path.
+verification of the event chain. The fixture slice exercises one transition only.
+In particular its preview is labeled minimum impact, **not an adoption-ready plan**
+and has no approval path.
 
-| Coverage now | Deliberately unimplemented |
+## Lifecycle ledger (#17, part 1 of 3)
+
+`internal/decisions.Ledger` ports the reference's grants, artifact index,
+immutable records, proposal disposition, scope and materiality confirmation and
+adjudication, impact planning with inherited materiality, reconsideration,
+adoption and exact resolution. It is in-memory, unauthenticated and not safe for
+concurrent use. Fixture success is engineering evidence only.
+
+```sh
+python3 -m prototype.go_trace_conformance > /tmp/freely-traces.json
+go run ./cmd/freely trace-check < /tmp/freely-traces.json
+```
+
+The exporter wraps the unmodified Python `Ledger` from outside, runs the existing
+unit tests plus adversarial scripts, and records every outermost call: arguments,
+result digest or refusal code, and a canonical state digest afterwards. Go must
+match every step. A trace reaching an unported operation (`report_block`,
+`resolve_block`, `qualify`, `authorize_partial`, `compile_candidate`,
+`export_release`, `replay`) is reported as truncated there, never as passed; any
+other unknown operation is a failure. Currently 83 traces pass in full and 29 are
+truncated, all at `qualify`, so reference scenarios after that point are **not
+yet compared**. The withdrawn-with-blocker paths are ported but unreachable until
+blocking findings are.
+
+One deliberate difference: input that the restricted encoding cannot represent
+(non-ASCII text) is refused as `unsupported_fixture_encoding`, without mutation,
+where the Python model accepts it. It is checked after every reference gate.
+
+| Acceptance ID | State of Go lifecycle ledger coverage |
+| --- | --- |
+| T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; T12 blocking and rendering-review consequences are deferred |
+| T15 | Covered for plan and adoption gates only. Until `qualify` is ported the evidence is the adversarial scripts and Go tests: the reference's own T15 unit tests are truncated at `qualify` and not compared beyond it. Review-tier consequences are deferred |
+| T08 | Partial: minimum tiers and materiality downgrade refusal. Carry-forward needs rendering review |
+| T11 | Partial: 990/248 delta, exclusions and tiers. Review and release steps deferred |
+| T13 | Partial: proposal, scope, plan and governance identities. Approval and manifest identities deferred |
+| T16 | Partial: artifact-index change. Selected-review change deferred |
+| T19 | Partial: competing claims and unauthorized disposition. Disputes with blocking findings deferred |
+| T25 | Partial: unauthorized and stale mutation refusal, adoption independence. Partial authorization deferred |
+| T09, T10, T17, T18, T20, T23, T24 | Deferred to #17 parts 2 and 3 |
+| T27–T31 | Deferred (#18 onward) |
+
+## Discrepancies needing an owner decision
+
+The Go ledger reproduces the reference in each case below; none has been resolved.
+Each is pinned by an adversarial trace, so a future decision is a visible change.
+
+1. **Escalation is keyed by proposal ref.** Re-proposing identical content under
+   a new ref inherits no earlier escalated materiality and is not blocked by the
+   old ref's unresolved materiality conflict. RFD 0002 §3.1 speaks of replanning
+   "the same proposal"; it forbids evading a qualified escalation
+   (`renamed_proposal_after_escalation`).
+2. **An adjudicated scope can be overwritten by one reviewer.** After independent
+   adjudication, the author of the selected confirmation may replace it with any
+   partition, including the rejected one, without a new adjudication
+   (`overwritten_adjudication`).
+3. **Steward independence covers only the adopting plan's authorities.** A steward
+   who authored an inherited escalation, or a judgment that lost adjudication, may
+   adopt, and is absent from the recorded adopted authority that later rendering
+   independence checks use (`inherited_escalation_author_adopts`,
+   `overlapping_steward`).
+
+| Fixture slice coverage | Outside the fixture slice |
 | --- | --- |
 | Exact current assignment, nonapplicability vs unknown, stale head, scope/digest checks, rule-key conflicts, selected scoped blockers | Full authenticated role/grant/event authority, external review recognition, historical selection/replay |
 | One prospective transition, old/new confirmed scope union, per-artifact maximum minimum tier including mixed full/mechanical, no profile spillover | Current plan/index identity, independent materiality selections, contested/stale confirmation transitions, inherited escalations across replanning, adoption |

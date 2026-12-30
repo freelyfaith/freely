@@ -32,3 +32,5 @@ jobs:
           python3 -m unittest discover -s tests -v
           python3 -m prototype.go_conformance > "$RUNNER_TEMP/freely-fixtures.json"
           go run ./cmd/freely fixture-check < "$RUNNER_TEMP/freely-fixtures.json"
+          python3 -m prototype.go_trace_conformance > "$RUNNER_TEMP/freely-traces.json"
+          go run ./cmd/freely trace-check < "$RUNNER_TEMP/freely-traces.json"
