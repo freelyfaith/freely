@@ -64,12 +64,15 @@ verification of the event chain. The fixture slice exercises one transition only
 In particular its preview is labeled minimum impact, **not an adoption-ready plan**
 and has no approval path.
 
-## Lifecycle ledger (#17, part 1 of 3)
+## Lifecycle ledger (#17, parts 1 and 2 of 3)
 
 `internal/decisions.Ledger` ports the reference's grants, artifact index,
 immutable records, proposal disposition, scope and materiality confirmation and
 adjudication, impact planning with inherited materiality, reconsideration,
-adoption and exact resolution. It is in-memory, unauthenticated and not safe for
+adoption, exact resolution, blocking findings and their disposition (retained,
+withdrawn tombstone, resolved by successor), rendering review bound to the exact
+governing decisions, and the dependency-history minimum review tier. Release
+assembly, export and replay are not ported. It is in-memory, unauthenticated and not safe for
 concurrent use. Fixture success is engineering evidence only.
 
 ```sh
@@ -80,13 +83,14 @@ go run ./cmd/freely trace-check < /tmp/freely-traces.json
 The exporter wraps the unmodified Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
 result digest or refusal code, and a canonical state digest afterwards. Go must
-match every step. A trace reaching an unported operation (`report_block`,
-`resolve_block`, `qualify`, `authorize_partial`, `compile_candidate`,
-`export_release`, `replay`) is reported as truncated there, never as passed; any
-other unknown operation is a failure. Currently 83 traces pass in full and 29 are
-truncated, all at `qualify`, so reference scenarios after that point are **not
-yet compared**. The withdrawn-with-blocker paths are ported but unreachable until
-blocking findings are.
+match every step. A trace reaching an unported operation (`authorize_partial`,
+`compile_candidate`, `export_release`, `replay`) is reported as truncated there,
+never as passed; any other unknown operation is a failure. Currently 103 traces
+pass in full and 23 are truncated, all at `compile_candidate`, so reference
+scenarios after that point are **not yet compared**. These include the reference
+T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
+acceptance rows are not fully compared until part 3, which must reach zero
+truncated traces.
 
 One deliberate difference: input that the restricted encoding cannot represent
 (non-ASCII text) is refused as `unsupported_fixture_encoding`, without mutation,
@@ -94,15 +98,17 @@ where the Python model accepts it. It is checked after every reference gate.
 
 | Acceptance ID | State of Go lifecycle ledger coverage |
 | --- | --- |
-| T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; T12 blocking and rendering-review consequences are deferred |
-| T15 | Covered for plan and adoption gates only. Until `qualify` is ported the evidence is the adversarial scripts and Go tests: the reference's own T15 unit tests are truncated at `qualify` and not compared beyond it. Review-tier consequences are deferred |
-| T08 | Partial: minimum tiers and materiality downgrade refusal. Carry-forward needs rendering review |
-| T11 | Partial: 990/248 delta, exclusions and tiers. Review and release steps deferred |
-| T13 | Partial: proposal, scope, plan and governance identities. Approval and manifest identities deferred |
-| T16 | Partial: artifact-index change. Selected-review change deferred |
-| T19 | Partial: competing claims and unauthorized disposition. Disputes with blocking findings deferred |
-| T25 | Partial: unauthorized and stale mutation refusal, adoption independence. Partial authorization deferred |
-| T09, T10, T17, T18, T20, T23, T24 | Deferred to #17 parts 2 and 3 |
+| T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; release consequences are deferred |
+| T08, T15, T16, T19 | Covered for ledger operations: tiers, carry-forward of unchanged bytes only, escalation, selected-review change after preview, blocked disputes and dependency-specific history. Nothing here assembles a release |
+| T23 | Partial: dependency-specific history, including the 248 targeted/mechanical cases, is covered by adversarial traces and Go expectations. The reference T23 tests stop at `compile_candidate` and are not fully compared until part 3 |
+| T09 | Partial: stale selection and unauthorized rendering reviewer. Partial scope, missing artifact and release refusal deferred |
+| T10 | Partial: fresh successor bindings. Replay of a prior manifest deferred |
+| T11 | Partial: 990/248 delta, exclusions, tiers and reviews. Omission refusal and release deferred |
+| T13 | Partial: proposal, scope, plan, governance and review identities. Manifest identity deferred |
+| T17 | Partial: negative dispositions, exact predecessor and retained history. Release ineligibility deferred |
+| T18 | Partial: scoped block, withdrawal tombstone and profile isolation for assignments and review. Release refusal deferred |
+| T25 | Partial: unauthorized, stale and blocked mutation refusal, adoption and rendering independence. Partial authorization deferred |
+| T20, T24 | Deferred to #17 part 3 |
 | T27–T31 | Deferred (#18 onward) |
 
 ## Discrepancies needing an owner decision
@@ -124,6 +130,28 @@ Each is pinned by an adversarial trace, so a future decision is a visible change
    adopt, and is absent from the recorded adopted authority that later rendering
    independence checks use (`inherited_escalation_author_adopts`,
    `overlapping_steward`).
+
+The following were observed while porting blockers and review. Each is an open
+item in the reference, not an accepted behaviour; Go currently matches it.
+
+4. **A negative review discards the reviewed interval.** The history walk starts
+   only from an approval, and a negative disposition needs no independence. Any
+   source authority from the reviewed interval whose decision no longer governs
+   the artifact (for example D@2's once D@3 is adopted, or any after all policy
+   is removed) is refused approval, but can record `rejected` and then approve
+   at full tier.
+   This is not pinned by a test.
+5. **The adopting steward is not an adopting authority.** `adopted_authority`
+   holds source reviewers and adjudicators only, so a steward with a rendering
+   grant may approve renderings under a decision they adopted. Not pinned.
+6. **Retention of a successor under a predecessor's block.** A finding stays
+   keyed to the superseded decision, so its successor's inquiry may be retained
+   while the finding still blocks the same occurrences. Resolution stays
+   blocked. Not pinned.
+7. **A later successor can strand a finding.** After D@2 supersedes blocked D@1
+   and D@3 supersedes D@2, the D@1 finding cannot be retained, withdrawn or
+   resolved by successor, so its occurrences stay blocked. This fails closed and
+   is pinned (`later_successor_strands_block`).
 
 | Fixture slice coverage | Outside the fixture slice |
 | --- | --- |

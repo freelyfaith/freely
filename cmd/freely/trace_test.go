@@ -88,13 +88,13 @@ func TestTraceCheckNeverCountsATruncatedTraceAsPassed(t *testing.T) {
 	before, after := states(t)
 	null, _ := decisions.Digest(nil)
 	accepted := step("propose", proposeArgs, `"result":"`+null+`"`, after)
-	skipped := step("qualify", `{}`, `"result":"0"`, "0")
+	skipped := step("replay", `{}`, `"result":"0"`, "0")
 	wrong := step("propose", proposeArgs, `"refusal":"would fail if replayed"`, "0")
 	report, err := replayTraces(t, one("cut", before, accepted+","+skipped+","+wrong)+","+one("whole", before, accepted))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []truncation{{Name: "cut", Step: 1, Operation: "qualify"}}
+	want := []truncation{{Name: "cut", Step: 1, Operation: "replay"}}
 	if !reflect.DeepEqual(report.Truncated, want) || !reflect.DeepEqual(report.Passed, []string{"whole"}) ||
 		report.StepsMatched != 2 || report.StepsSkipped != 2 || report.Traces != 2 {
 		t.Fatalf("%+v", report)
@@ -135,8 +135,7 @@ func referenceOperations(t *testing.T) []string {
 // comparing most steps, so the set is pinned here and derived independently.
 // Porting an operation means deleting it from both places.
 func TestDeferredIsExactlyTheUnportedOperations(t *testing.T) {
-	pinned := []string{"authorize_partial", "compile_candidate", "export_release", "qualify",
-		"replay", "report_block", "resolve_block"}
+	pinned := []string{"authorize_partial", "compile_candidate", "export_release", "replay"}
 	listed, unported := []string{}, []string{}
 	for op := range deferred {
 		listed = append(listed, op)
