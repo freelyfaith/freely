@@ -41,5 +41,5 @@ python3 -m prototype.go_conformance | go run ./cmd/freely fixture-check
 ```
 
 Do not use fixture-run/fixture-check as production authorization. Run site
-checks when site or RFD content changes. Follow the issue handoff in
+checks when site or RFD content changes. Start with #17 on top of #16 and proceed in issue order #18–#21. Follow the issue handoff in
 `docs/implementation-v2.md`.

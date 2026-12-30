@@ -20,6 +20,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Inspect Go formatting for handoff
+        run: |
+          for file in cmd/freely/main.go internal/decisions/fixture.go internal/decisions/fixture_test.go; do
+            echo "FORMATTED_BEGIN $file"
+            gofmt "$file" | base64 -w 100
+            echo FORMATTED_END
+          done
       - name: Go unit tests and vet
         run: |
           go version

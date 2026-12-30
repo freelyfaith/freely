@@ -73,10 +73,10 @@ approval path.
 
 ## Work packages after this PR
 
-Implement one bounded PR per issue, preserving existing Python tests. Use RFD
+Implement one bounded PR per issue, preserving existing Python tests. Start with [#17](https://github.com/freelyfaith/freely/issues/17) on [PR #16](https://github.com/freelyfaith/freely/pull/16); merge or retarget the stack in order. Use RFD
 acceptance IDs as the contract, not a permission to claim they all pass.
 
-1. **Complete lifecycle conformance (RFD 0002):** Port immutable records and
+1. **[#17 — Complete lifecycle conformance (RFD 0002)](https://github.com/freelyfaith/freely/issues/17):** Port immutable records and
    effective transitions, independent scope/materiality selection and conflict
    adjudication, authenticated fixture actor eligibility, impact exact index and
    inherited materiality, questions/blockers, dependency-specific requalification,
@@ -84,23 +84,23 @@ acceptance IDs as the contract, not a permission to claim they all pass.
    demonstrated gaps incrementally; T01–T26 and an independent small-scope oracle,
    explicit rejection atomicity. Preserve historical bytes and no unrelated
    re-review escalation. Reject unsupported rule relations rather than guessing.
-2. **Profile composition (RFD 0003):** Synthetic source/profile dimensions,
+2. **[#18 — Profile composition (RFD 0003)](https://github.com/freelyfaith/freely/issues/18):** Synthetic source/profile dimensions,
    adopted component bindings, exact scope/conflict resolution and lexical
    contextual membership; no unsupported cross-key compatibility or automatic
    imported authority. P01–P10/T27–T31, receiving-profile proof; no production
    edition. Use scope/state contracts from #1, not a competing resolver.
-3. **Knowledge store and evidence packets (RFD 0005):** Start with memory/portable
+3. **[#19 — Knowledge store and evidence packets (RFD 0005)](https://github.com/freelyfaith/freely/issues/19):** Start with memory/portable
    JSON or SQLite, source/span identity/round trips, typed observations,
    source-specific reference mapping and reverse dependencies; use fabricated
    source snapshots. Deterministic context first; optional search proposes
    candidates only. K01–K14 staged; rights and evidence admission remain separate.
    No existing vector architecture is mandated, no previous results asserted.
-4. **Verification and research adapter (RFD 0004):** Exact finding ledger,
+4. **[#20 — Verification and research adapter (RFD 0004)](https://github.com/freelyfaith/freely/issues/20):** Exact finding ledger,
    independent observations and exposure, source-first freeze, qualified
    disposition and escalation, candidate/reader qualification dependencies.
    Fixture model adapter only, not live credentials; V01–V14 staged. Adopted
    policies, embeddings, votes and reader preference cannot clear source defects.
-5. **Research packet and appendix:** Deterministic synthetic report compiler,
+5. **[#21 — Research packet and appendix](https://github.com/freelyfaith/freely/issues/21):** Deterministic synthetic report compiler,
    snapshot identity, negative outcomes and scope/research labels; link separately
    from two-pager. Build fixture cases listed above without biblical renderings.
    Add portable HTML/JSON/Markdown export, no qualified release/real draft fallback.
