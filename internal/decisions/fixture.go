@@ -1,5 +1,7 @@
-// Package decisions is the read-only synthetic lifecycle conformance slice.
-// It does not authenticate actors, adopt policies, approve renderings, or release Scripture.
+// Package decisions is the single synthetic authority and effectivity contract:
+// the in-memory lifecycle Ledger and, in this file, the earlier read-only fixture
+// evaluator. It does not authenticate actors, approve renderings, or release
+// Scripture, and a fixture adoption is not real authority.
 package decisions
 
 import (

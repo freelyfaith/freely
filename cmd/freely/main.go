@@ -88,7 +88,7 @@ func check(r io.Reader, w io.Writer) error {
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: freely fixture-run | fixture-check (JSON on stdin)")
+		fmt.Fprintln(os.Stderr, "usage: freely fixture-run | fixture-check | trace-check (JSON on stdin)")
 		os.Exit(2)
 	}
 	var err error
@@ -104,6 +104,8 @@ func main() {
 		}
 	case "fixture-check":
 		err = check(os.Stdin, os.Stdout)
+	case "trace-check":
+		err = traceCheck(os.Stdin, os.Stdout)
 	default:
 		err = fmt.Errorf("unsupported command")
 	}
