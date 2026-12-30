@@ -58,6 +58,9 @@ type Ledger struct {
 	questions        map[string]Question
 	observations     map[string][]Observation
 	observationIDs   map[string]bool
+	partialScopes    map[string]PartialScope
+	manifests        map[string]Manifest
+	frozen           map[string][]byte // exported bundle by manifest
 }
 
 // transition links an effective head to its predecessor for later review-history walks.
@@ -78,6 +81,7 @@ func NewLedger(universes map[string][]string, grants []Grant, artifacts []Artifa
 		reopenings: map[string]Reopening{}, reviewCuts: map[string]int{},
 		reviewHeads: map[string]string{}, reviews: map[string]Review{}, findings: map[string]Finding{}, transitions: map[string]transition{},
 		questions: map[string]Question{}, observations: map[string][]Observation{}, observationIDs: map[string]bool{},
+		partialScopes: map[string]PartialScope{}, manifests: map[string]Manifest{}, frozen: map[string][]byte{},
 	}
 	for source, ids := range universes {
 		l.universes[source] = sorted(ids)

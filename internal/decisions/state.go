@@ -7,7 +7,6 @@ func (l *Ledger) StateDigest() (string, error) {
 	for head, t := range l.transitions {
 		transitions[head] = t.record()
 	}
-	none := []string{}
 	return Digest(map[string]any{
 		"head": l.head, "index": l.Index(), "artifacts": keys(l.artifacts),
 		"records": map[string]any{
@@ -15,8 +14,7 @@ func (l *Ledger) StateDigest() (string, error) {
 			"materiality": keys(l.materiality), "snapshots": keys(l.snapshots), "findings": keys(l.findings),
 			"reviews": keys(l.reviews), "distinctness": keys(l.distinctness),
 			"settlements": keys(l.settlements), "reopenings": keys(l.reopenings),
-			// Not ported yet; a trace is truncated before it could create these.
-			"partial_scopes": none, "manifests": none,
+			"partial_scopes": keys(l.partialScopes), "manifests": keys(l.manifests),
 		},
 		"states": l.states, "scope_heads": l.scopeHeads, "scope_authority": l.scopeAuthority,
 		"materiality_heads": l.materialityHeads, "review_heads": l.reviewHeads,

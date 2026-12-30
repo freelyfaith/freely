@@ -145,6 +145,8 @@ func deep(v any) string {
 			b.WriteString(strconv.Quote(v.String()))
 		case reflect.Int:
 			b.WriteString(strconv.FormatInt(v.Int(), 10))
+		case reflect.Uint8: // frozen bundle bytes
+			b.WriteString(strconv.FormatUint(v.Uint(), 10))
 		case reflect.Bool:
 			b.WriteString(strconv.FormatBool(v.Bool()))
 		default:

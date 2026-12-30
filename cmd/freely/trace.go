@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/freelyfaith/freely/internal/decisions"
@@ -42,28 +44,22 @@ type traceSuite struct {
 	Traces []trace `json:"traces"`
 }
 
-type truncation struct {
-	Name      string `json:"name"`
-	Step      int    `json:"at_step"`
-	Operation string `json:"operation"`
-}
-
+// traceReport counts every reference step. A step that is not compared is a
+// failure: no operation is deferred.
 type traceReport struct {
-	Kind         string       `json:"kind"`
-	Traces       int          `json:"traces"`
-	Passed       []string     `json:"passed"`
-	Truncated    []truncation `json:"truncated"`
-	Failed       []string     `json:"failed"`
-	StepsMatched int          `json:"steps_matched"`
-	StepsSkipped int          `json:"steps_skipped"`
-	PassedCount  int          `json:"passed_count"`
-	CutCount     int          `json:"truncated_count"`
+	Kind         string   `json:"kind"`
+	Traces       int      `json:"traces"`
+	Passed       []string `json:"passed"`
+	Failed       []string `json:"failed"`
+	StepsMatched int      `json:"steps_matched"`
+	StepsSkipped int      `json:"steps_skipped"`
+	PassedCount  int      `json:"passed_count"`
 }
 
-// deferred names reference operations not yet ported. Replay stops at the first
-// one, because later state would depend on it. Any other unknown name fails.
-var deferred = map[string]bool{
-	"authorize_partial": true, "compile_candidate": true, "export_release": true, "replay": true,
+// released is one manifest compiled during replay, with the Go-exported bundle.
+type released struct {
+	Manifest string `json:"manifest"`
+	Bundle   string `json:"bundle"`
 }
 
 // decode requires exactly the fields of v: no unknown and no omitted argument.
@@ -84,7 +80,7 @@ func decode(raw json.RawMessage, v any) error {
 	return d.Decode(v)
 }
 
-// call decodes the arguments for one operation and returns the deferred invocation.
+// call decodes the arguments for one operation and returns its invocation.
 func call(l *decisions.Ledger, op string, raw json.RawMessage) (func() (any, error), error) {
 	switch op {
 	case "register_artifact":
@@ -284,6 +280,46 @@ func call(l *decisions.Ledger, op string, raw json.RawMessage) (func() (any, err
 		return func() (any, error) {
 			return l.Qualify(a.ArtifactID, a.Content, a.Reviewer, a.Expected, a.Tier, a.Prior, a.Disposition, a.Reason)
 		}, decode(raw, &a)
+	case "authorize_partial":
+		var a struct {
+			Expected string   `json:"expected"`
+			Profile  string   `json:"profile"`
+			Source   string   `json:"source"`
+			Declared []string `json:"declared"`
+			Steward  string   `json:"steward"`
+			Reason   string   `json:"reason"`
+		}
+		return func() (any, error) {
+			return l.AuthorizePartial(a.Expected, a.Profile, a.Source, a.Declared, a.Steward, a.Reason)
+		}, decode(raw, &a)
+	case "compile_candidate":
+		var a struct {
+			Expected      string   `json:"expected"`
+			Profile       string   `json:"profile"`
+			Source        string   `json:"source"`
+			Declared      []string `json:"declared"`
+			ReviewRefs    []string `json:"review_refs"`
+			Custodian     string   `json:"custodian"`
+			PartialReason *string  `json:"partial_reason"`
+			PartialScope  *string  `json:"partial_scope"`
+		}
+		return func() (any, error) {
+			return l.CompileCandidate(a.Expected, a.Profile, a.Source, a.Declared, a.ReviewRefs, a.Custodian,
+				a.PartialReason, a.PartialScope)
+		}, decode(raw, &a)
+	case "export_release", "replay":
+		var a struct {
+			ManifestID string `json:"manifest_id"`
+		}
+		return func() (any, error) {
+			// The reference returns bytes, recorded as their text.
+			read := l.ExportRelease
+			if op == "replay" {
+				read = l.Replay
+			}
+			out, err := read(a.ManifestID)
+			return string(out), err
+		}, decode(raw, &a)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
 }
@@ -303,8 +339,8 @@ func code(err error) string {
 }
 
 // replayTrace checks one ledger's life. It returns the number of matched steps,
-// a truncation if an unported operation was reached, or the first mismatch.
-func replayTrace(t trace) (int, *truncation, error) {
+// the releases it compiled and the first mismatch.
+func replayTrace(t trace) (int, []released, error) {
 	c := t.Constructor
 	l, err := decisions.NewLedger(c.Universes, c.Grants, c.Artifacts)
 	if code(err) != t.Refusal {
@@ -319,35 +355,39 @@ func replayTrace(t trace) (int, *truncation, error) {
 	if state, err := l.StateDigest(); err != nil || state != t.State {
 		return 0, nil, fmt.Errorf("constructor: state differs (%v)", err)
 	}
+	releases := []released{}
 	for i, s := range t.Steps {
-		if deferred[s.Op] {
-			if ported, _ := call(l, s.Op, json.RawMessage(`{}`)); ported != nil {
-				return i, nil, fmt.Errorf("step %d %s: a ported operation may not be deferred", i, s.Op)
-			}
-			return i, &truncation{t.Name, i, s.Op}, nil
-		}
 		invoke, err := call(l, s.Op, s.Args)
 		if err != nil {
-			return i, nil, fmt.Errorf("step %d %s: %w", i, s.Op, err)
+			return i, releases, fmt.Errorf("step %d %s: %w", i, s.Op, err)
 		}
 		result, err := invoke()
 		if code(err) != s.Refusal {
-			return i, nil, fmt.Errorf("step %d %s: refusal %q, reference %q", i, s.Op, code(err), s.Refusal)
+			return i, releases, fmt.Errorf("step %d %s: refusal %q, reference %q", i, s.Op, code(err), s.Refusal)
 		}
 		if err == nil {
 			got, err := decisions.Digest(result)
 			if err != nil || got != s.Result {
-				return i, nil, fmt.Errorf("step %d %s: result differs (%v)", i, s.Op, err)
+				return i, releases, fmt.Errorf("step %d %s: result differs (%v)", i, s.Op, err)
 			}
 		}
 		if state, err := l.StateDigest(); err != nil || state != s.State {
-			return i, nil, fmt.Errorf("step %d %s: state differs (%v)", i, s.Op, err)
+			return i, releases, fmt.Errorf("step %d %s: state differs (%v)", i, s.Op, err)
+		}
+		if manifest, ok := result.(string); ok && err == nil && s.Op == "compile_candidate" {
+			frozen, err := l.ExportRelease(manifest)
+			if err != nil {
+				return i, releases, err
+			}
+			releases = append(releases, released{manifest, string(frozen)})
 		}
 	}
-	return len(t.Steps), nil, nil
+	return len(t.Steps), releases, nil
 }
 
-func traceCheck(r io.Reader, w io.Writer) error {
+// traceCheck replays a suite. When bundles is not nil it also receives the
+// distinct releases the Go ledger exported, for Python to replay.
+func traceCheck(r io.Reader, w, bundles io.Writer) error {
 	var s traceSuite
 	if err := decisions.Decode(r, &s); err != nil {
 		return err
@@ -356,32 +396,40 @@ func traceCheck(r io.Reader, w io.Writer) error {
 		return fmt.Errorf("invalid trace suite")
 	}
 	report := traceReport{Kind: "synthetic_conformance_only", Traces: len(s.Traces),
-		Passed: []string{}, Truncated: []truncation{}, Failed: []string{}}
-	seen := map[string]bool{}
+		Passed: []string{}, Failed: []string{}}
+	seen, releases := map[string]bool{}, map[string]released{}
 	for _, t := range s.Traces {
 		if t.Name == "" || seen[t.Name] {
 			return fmt.Errorf("invalid or repeated trace name %q", t.Name)
 		}
 		seen[t.Name] = true
-		matched, cut, err := replayTrace(t)
+		matched, compiled, err := replayTrace(t)
 		report.StepsMatched += matched
-		switch {
-		case err != nil:
+		report.StepsSkipped += len(t.Steps) - matched
+		if err != nil {
 			report.Failed = append(report.Failed, t.Name)
 			fmt.Fprintf(os.Stderr, "mismatch %s: %v\n", t.Name, err)
-		case cut != nil:
-			report.Truncated = append(report.Truncated, *cut)
-			report.StepsSkipped += len(t.Steps) - matched
-		default:
+		} else {
 			report.Passed = append(report.Passed, t.Name)
 		}
+		for _, r := range compiled {
+			releases[r.Manifest+r.Bundle] = r
+		}
 	}
-	report.PassedCount, report.CutCount = len(report.Passed), len(report.Truncated)
+	report.PassedCount = len(report.Passed)
 	if err := write(w, report); err != nil {
 		return err
 	}
-	if len(report.Failed) > 0 {
-		return fmt.Errorf("trace conformance mismatch in %d traces", len(report.Failed))
+	if len(report.Failed) > 0 || report.StepsSkipped > 0 {
+		return fmt.Errorf("trace conformance mismatch in %d traces, %d steps not compared",
+			len(report.Failed), report.StepsSkipped)
 	}
-	return nil
+	if bundles == nil {
+		return nil
+	}
+	out := []released{}
+	for _, k := range slices.Sorted(maps.Keys(releases)) {
+		out = append(out, releases[k])
+	}
+	return write(bundles, out)
 }

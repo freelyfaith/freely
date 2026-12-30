@@ -81,8 +81,12 @@ that either is right.
   not re-checked.
 - The read-only fixture Preview does not implement inheritance; it refuses with
   `unsupported_lineage_history`.
-- The release compiler and frozen replay are corrected in Python only. The Go port
-  is #17 part 3 and must carry these checks and tests.
+- Both implementations compile and replay with these checks. Some tests place
+  records past a gate; those are written separately in each language and are not
+  compared call by call.
+- Replay does not commit to the bundle's profile list, and the reference ignores
+  records nothing refers to. See the discrepancies in
+  [the handoff](../implementation-v2.md#discrepancies-needing-an-owner-decision).
 
 ## Open questions for the owner
 

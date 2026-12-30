@@ -6,7 +6,6 @@ import (
 	"os"
 	"reflect"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +34,7 @@ func states(t *testing.T) (string, string) {
 func replayTraces(t *testing.T, traces string) (traceReport, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := traceCheck(strings.NewReader(`{"kind":"synthetic-python-go-trace-v1","traces":[`+traces+`]}`), &out)
+	err := traceCheck(strings.NewReader(`{"kind":"synthetic-python-go-trace-v1","traces":[`+traces+`]}`), &out, nil)
 	var report traceReport
 	if out.Len() > 0 {
 		if e := json.Unmarshal(out.Bytes(), &report); e != nil {
@@ -84,20 +83,16 @@ func TestTraceCheckMatchesAndDetectsMismatch(t *testing.T) {
 	}
 }
 
-func TestTraceCheckNeverCountsATruncatedTraceAsPassed(t *testing.T) {
+func TestTraceCheckFailsOnAnyStepItCannotCompare(t *testing.T) {
 	before, after := states(t)
 	null, _ := decisions.Digest(nil)
 	accepted := step("propose", proposeArgs, `"result":"`+null+`"`, after)
-	skipped := step("replay", `{}`, `"result":"0"`, "0")
+	unported := step("invented_operation", `{}`, `"result":"0"`, "0")
 	wrong := step("propose", proposeArgs, `"refusal":"would fail if replayed"`, "0")
-	report, err := replayTraces(t, one("cut", before, accepted+","+skipped+","+wrong)+","+one("whole", before, accepted))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []truncation{{Name: "cut", Step: 1, Operation: "replay"}}
-	if !reflect.DeepEqual(report.Truncated, want) || !reflect.DeepEqual(report.Passed, []string{"whole"}) ||
-		report.StepsMatched != 2 || report.StepsSkipped != 2 || report.Traces != 2 {
-		t.Fatalf("%+v", report)
+	report, err := replayTraces(t, one("cut", before, accepted+","+unported+","+wrong)+","+one("whole", before, accepted))
+	if err == nil || !reflect.DeepEqual(report.Failed, []string{"cut"}) ||
+		!reflect.DeepEqual(report.Passed, []string{"whole"}) || report.StepsMatched != 2 || report.StepsSkipped != 2 {
+		t.Fatalf("%+v %v", report, err)
 	}
 }
 
@@ -131,38 +126,27 @@ func referenceOperations(t *testing.T) []string {
 	return ops
 }
 
-// Truncation is an allow-list. Deferring a ported operation would silently stop
-// comparing most steps, so the set is pinned here and derived independently.
-// Porting an operation means deleting it from both places.
-func TestDeferredIsExactlyTheUnportedOperations(t *testing.T) {
-	pinned := []string{"authorize_partial", "compile_candidate", "export_release", "replay"}
-	listed, unported := []string{}, []string{}
-	for op := range deferred {
-		listed = append(listed, op)
-	}
+// Every public reference operation must be replayed; none may be deferred.
+func TestEveryReferenceOperationIsPorted(t *testing.T) {
 	operations := referenceOperations(t)
-	for _, op := range operations {
-		if invoke, _ := call(nil, op, json.RawMessage(`{}`)); invoke == nil {
-			unported = append(unported, op)
-		}
-	}
-	slices.Sort(listed)
-	slices.Sort(unported)
 	if len(operations) != 26 {
 		t.Fatalf("reference operations changed: %v", operations)
 	}
-	if !reflect.DeepEqual(listed, pinned) || !reflect.DeepEqual(unported, pinned) {
-		t.Fatalf("deferred %v, unported %v, want %v", listed, unported, pinned)
+	for _, op := range operations {
+		if invoke, _ := call(nil, op, json.RawMessage(`{}`)); invoke == nil {
+			t.Errorf("unported operation %s", op)
+		}
 	}
 }
 
-func TestTruncationOnAPortedOperationFails(t *testing.T) {
-	before, after := states(t)
-	null, _ := decisions.Digest(nil)
-	deferred["propose"] = true
-	defer delete(deferred, "propose")
-	report, err := replayTraces(t, one("cut", before, step("propose", proposeArgs, `"result":"`+null+`"`, after)))
-	if err == nil || len(report.Failed) != 1 || len(report.Truncated) != 0 {
-		t.Fatalf("ported operation was skipped: %+v %v", report, err)
+func TestReplayCommandRefusesWithTheStableCode(t *testing.T) {
+	var out bytes.Buffer
+	err := command([]string{"replay"})
+	if err == nil || !strings.HasPrefix(err.Error(), "usage:") {
+		t.Fatal(err)
+	}
+	if err := replay(strings.NewReader("{"), &out, "0"); err == nil ||
+		err.Error() != "invalid_or_missing_frozen_dependency" || out.Len() != 0 {
+		t.Fatal(err, out.String())
 	}
 }

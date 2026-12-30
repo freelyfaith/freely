@@ -74,9 +74,9 @@ type party struct{ reason, actor string }
 
 // disqualified reports whether actor cannot independently satisfy requirement
 // for the given proposals.
-func (l *Ledger) disqualified(actor, requirement string, subjects map[string]bool, parties ...party) bool {
+func disqualified(log []Participation, actor, requirement string, subjects map[string]bool, parties ...party) bool {
 	barred := requirements[requirement]
-	for _, p := range l.participation {
+	for _, p := range log {
 		if p.Actor == actor && subjects[p.Proposal] && slices.Contains(barred, p.Kind) {
 			return true
 		}
@@ -86,28 +86,75 @@ func (l *Ledger) disqualified(actor, requirement string, subjects map[string]boo
 	})
 }
 
+func (l *Ledger) disqualified(actor, requirement string, subjects map[string]bool, parties ...party) bool {
+	return disqualified(l.participation, actor, requirement, subjects, parties...)
+}
+
 func (l *Ledger) participate(p Participation) {
 	if !slices.Contains(l.participation, p) {
 		l.participation = append(l.participation, p)
 	}
 }
 
-func (l *Ledger) sameKey(a, b string) bool {
-	p, q := l.proposals[a], l.proposals[b]
+// The lineage rules are pure functions of retained records, shared by the
+// ledger and frozen replay.
+
+func sameKey(proposals map[string]Proposal, a, b string) bool {
+	p, q := proposals[a], proposals[b]
 	return p.Profile == q.Profile && p.Source == q.Source && p.Rule == q.Rule
 }
 
-// ancestors is the supersedes chain of ref within its rule key.
-func (l *Ledger) ancestors(ref string) []string {
+// ancestorsOf is the supersedes chain of ref within its rule key.
+func ancestorsOf(proposals map[string]Proposal, ref string) []string {
 	seen := []string{}
-	for parent := value(l.proposals[ref].Supersedes); parent != ""; parent = value(l.proposals[parent].Supersedes) {
-		if _, known := l.proposals[parent]; !known || parent == ref || slices.Contains(seen, parent) || !l.sameKey(parent, ref) {
+	for parent := value(proposals[ref].Supersedes); parent != ""; parent = value(proposals[parent].Supersedes) {
+		if _, known := proposals[parent]; !known || parent == ref || slices.Contains(seen, parent) ||
+			!sameKey(proposals, parent, ref) {
 			break
 		}
 		seen = append(seen, parent)
 	}
 	return seen
 }
+
+// lineageOf is the other proposals whose findings and participation apply to ref.
+func lineageOf(proposals map[string]Proposal, log []Participation, ref string) map[string]bool {
+	separated := map[string]bool{}
+	for _, p := range log {
+		if p.Kind != distinguished {
+			continue
+		}
+		if p.Proposal == ref {
+			separated[p.Other] = true
+		}
+		if p.Other == ref {
+			separated[p.Proposal] = true
+		}
+	}
+	mine := ancestorsOf(proposals, ref)
+	out := map[string]bool{}
+	for other := range proposals {
+		if other != ref && sameKey(proposals, other, ref) && (!separated[other] ||
+			slices.Contains(mine, other) || slices.Contains(ancestorsOf(proposals, other), ref)) {
+			out[other] = true
+		}
+	}
+	for _, a := range mine {
+		out[a] = true
+	}
+	return out
+}
+
+// familyOf is lineage plus ref itself.
+func familyOf(proposals map[string]Proposal, log []Participation, ref string) map[string]bool {
+	out := lineageOf(proposals, log, ref)
+	out[ref] = true
+	return out
+}
+
+func (l *Ledger) sameKey(a, b string) bool { return sameKey(l.proposals, a, b) }
+
+func (l *Ledger) ancestors(ref string) []string { return ancestorsOf(l.proposals, ref) }
 
 func (l *Ledger) distinct(a, b string) bool {
 	for _, d := range l.distinctness {
@@ -118,27 +165,12 @@ func (l *Ledger) distinct(a, b string) bool {
 	return false
 }
 
-// lineage is the other proposals whose findings and participation apply to ref.
 func (l *Ledger) lineage(ref string) map[string]bool {
-	mine := l.ancestors(ref)
-	out := map[string]bool{}
-	for other := range l.proposals {
-		if other != ref && l.sameKey(other, ref) &&
-			(!l.distinct(ref, other) || slices.Contains(mine, other) || slices.Contains(l.ancestors(other), ref)) {
-			out[other] = true
-		}
-	}
-	for _, a := range mine {
-		out[a] = true
-	}
-	return out
+	return lineageOf(l.proposals, l.participation, ref)
 }
 
-// family is lineage plus ref itself.
 func (l *Ledger) family(ref string) map[string]bool {
-	out := l.lineage(ref)
-	out[ref] = true
-	return out
+	return familyOf(l.proposals, l.participation, ref)
 }
 
 // equivalents is ref and every proposal restating the same value on its rule key.
