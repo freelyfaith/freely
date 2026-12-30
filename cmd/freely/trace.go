@@ -261,6 +261,9 @@ func replayTrace(t trace) (int, *truncation, error) {
 	}
 	for i, s := range t.Steps {
 		if deferred[s.Op] {
+			if ported, _ := call(l, s.Op, json.RawMessage(`{}`)); ported != nil {
+				return i, nil, fmt.Errorf("step %d %s: a ported operation may not be deferred", i, s.Op)
+			}
 			return i, &truncation{t.Name, i, s.Op}, nil
 		}
 		invoke, err := call(l, s.Op, s.Args)

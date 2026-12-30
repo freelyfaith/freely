@@ -6,8 +6,11 @@ package decisions
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"encoding/json"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -96,15 +99,71 @@ func accepted(t *testing.T, l *Ledger, id, target string) string {
 	return id
 }
 
+// deep renders a value following every pointer, so a change behind a stored
+// pointer shows. fmt's %v would print only the unchanged address.
+func deep(v any) string {
+	var b strings.Builder
+	var walk func(reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Interface:
+			if v.IsNil() {
+				b.WriteString("nil")
+				return
+			}
+			b.WriteByte('&')
+			walk(v.Elem())
+		case reflect.Struct:
+			b.WriteByte('{')
+			for i := range v.NumField() {
+				b.WriteString(v.Type().Field(i).Name + ":")
+				walk(v.Field(i))
+				b.WriteByte(' ')
+			}
+			b.WriteByte('}')
+		case reflect.Slice, reflect.Array:
+			b.WriteByte('[')
+			for i := range v.Len() {
+				walk(v.Index(i))
+				b.WriteByte(' ')
+			}
+			b.WriteByte(']')
+		case reflect.Map:
+			entries := []string{}
+			for it := v.MapRange(); it.Next(); {
+				outer := b
+				b = strings.Builder{}
+				walk(it.Key())
+				b.WriteByte(':')
+				walk(it.Value())
+				entries = append(entries, b.String())
+				b = outer
+			}
+			slices.Sort(entries)
+			b.WriteString("map" + strings.Join(entries, " "))
+		case reflect.String:
+			b.WriteString(strconv.Quote(v.String()))
+		case reflect.Int:
+			b.WriteString(strconv.FormatInt(v.Int(), 10))
+		case reflect.Bool:
+			b.WriteString(strconv.FormatBool(v.Bool()))
+		default:
+			panic("deep: unsupported kind " + v.Kind().String())
+		}
+	}
+	walk(reflect.ValueOf(v))
+	return b.String()
+}
+
 // refused asserts the exact code and that no internal state at all changed.
 func refused(t *testing.T, l *Ledger, code string, fn func() error) {
 	t.Helper()
-	before := fmt.Sprintf("%v", *l)
+	before := deep(l)
 	err := fn()
 	if err == nil || err.Error() != code {
 		t.Fatalf("want refusal %s, got %v", code, err)
 	}
-	if after := fmt.Sprintf("%v", *l); after != before {
+	if deep(l) != before {
 		t.Fatalf("refusal %s mutated the ledger", code)
 	}
 }
@@ -351,24 +410,35 @@ func TestReturnedAndSuppliedValuesDoNotAlias(t *testing.T) {
 
 	p := prop("D@1", "A", "")
 	ok(t, l.Propose(p))
+	// No operation selects a review yet; inject one so its pointer is exercised.
+	l.reviewHeads["P:a"] = "selected-review"
 	included := []string{"a"}
 	scope := must(l.ConfirmScope("D@1", included, []string{"b", "c"}, nil, "r1", nil))
 	included[0] = "z"
 	preview := must(l.PreviewImpact("D@1", scope, l.Head(), true))
 	id := must(preview.ID())
-	before := fmt.Sprintf("%v", *l)
+	before := deep(l)
+	unchanged := func(what string) {
+		t.Helper()
+		if deep(l) != before {
+			t.Fatalf("%s aliases ledger state", what)
+		}
+	}
 	preview.Affected[0].Tier = Mechanical
 	preview.Delta[0].New[0] = "forged"
 	preview.PriorReviews[0].Artifact = "forged"
 	preview.Successor.Active[0] = [2]string{"forged", "forged"}
+	unchanged("returned plan slices")
 	*preview.Successor.Predecessor = "forged"
+	unchanged("returned plan predecessor")
+	*preview.PriorReviews[0].Review = "forged"
+	unchanged("returned plan prior review")
 	report := must(l.ImpactReport(id, ""))
 	report.Delta[0].New[0] = "forged"
 	report.IncludedOccurrences[0] = "forged"
 	report.AffectedArtifacts[0].AffectedOccurrences[0] = "forged"
-	if fmt.Sprintf("%v", *l) != before {
-		t.Fatal("returned values alias ledger state")
-	}
+	*report.AffectedArtifacts[0].PriorSelectedReview = "forged"
+	unchanged("impact report")
 	m := must(l.ConfirmMateriality(id, "r2", nil, nil))
 	head := must(l.Adopt(id, m, "steward", l.Head(), ""))
 	got := must(l.ResolveCurrent(head, "P", "S", "a", ""))
@@ -378,6 +448,39 @@ func TestReturnedAndSuppliedValuesDoNotAlias(t *testing.T) {
 	observations[0][3] = "forged"
 	if must(l.Observations(q))[0][3] != "fixture" || must(l.ResolveCurrent(head, "P", "S", "a", ""))[0] != "D@1" {
 		t.Fatal("returned values alias ledger state")
+	}
+}
+
+// Pointers supplied by a caller must be copied into immutable records.
+func TestSuppliedPointersDoNotAlias(t *testing.T) {
+	l := ledger(t)
+	adoptNew(t, l, prop("D@1", "A", ""), "", "a")
+	p := prop("D@2", "B", "D@1")
+	ok(t, l.Propose(p))
+	first := must(confirm(l, "D@2", "r1", nil, "a"))
+	replaces := first
+	must(confirm(l, "D@2", "r1", &replaces, "a", "b"))
+	scope := l.scopeHeads["D@2"][0]
+	id := must(must(l.PreviewImpact("D@2", scope, l.Head(), true)).ID())
+	m := must(l.ConfirmMateriality(id, "r2", nil, nil))
+	replacement := m
+	must(l.ConfirmMateriality(id, "r2", map[string]int{"P:ab": Full}, &replacement))
+	before := deep(l)
+	*p.Supersedes, replaces, replacement = "forged", "forged", "forged"
+	if deep(l) != before {
+		t.Fatal("supplied pointers alias stored records")
+	}
+}
+
+// The reference records None, not "", for a transition without a plan.
+func TestTransitionWithoutPlanEncodesNull(t *testing.T) {
+	got := string(must(json.Marshal(transition{before: "b"}.record())))
+	if got != `["b",null,null]` {
+		t.Fatal(got)
+	}
+	got = string(must(json.Marshal(transition{"b", "p", "m"}.record())))
+	if got != `["b","p","m"]` {
+		t.Fatal(got)
 	}
 }
 

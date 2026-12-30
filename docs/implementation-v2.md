@@ -94,7 +94,8 @@ where the Python model accepts it. It is checked after every reference gate.
 
 | Acceptance ID | State of Go lifecycle ledger coverage |
 | --- | --- |
-| T01–T07, T12, T14, T15, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; T12/T15 blocking and rendering-review consequences are deferred |
+| T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; T12 blocking and rendering-review consequences are deferred |
+| T15 | Covered for plan and adoption gates only. Until `qualify` is ported the evidence is the adversarial scripts and Go tests: the reference's own T15 unit tests are truncated at `qualify` and not compared beyond it. Review-tier consequences are deferred |
 | T08 | Partial: minimum tiers and materiality downgrade refusal. Carry-forward needs rendering review |
 | T11 | Partial: 990/248 delta, exclusions and tiers. Review and release steps deferred |
 | T13 | Partial: proposal, scope, plan and governance identities. Approval and manifest identities deferred |

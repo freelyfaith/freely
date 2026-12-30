@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,5 +107,63 @@ func TestTraceCheckRejectsEmptyOrAmbiguousSuites(t *testing.T) {
 		if _, err := replayTraces(t, traces); err == nil {
 			t.Errorf("accepted %q", traces)
 		}
+	}
+}
+
+// referenceOperations reads the reference Ledger's public methods from source.
+func referenceOperations(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile("../../prototype/decision_lifecycle.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, class, found := strings.Cut(string(raw), "\nclass Ledger:")
+	class, _, ended := strings.Cut(class, "\ndef replay_frozen(")
+	if !found || !ended {
+		t.Fatal("cannot locate the reference Ledger class")
+	}
+	ops := []string{}
+	for _, m := range regexp.MustCompile(`\n    def ([a-z]\w*)\(self`).FindAllStringSubmatch(class, -1) {
+		if m[1] != "index" { // a property, not a recorded call
+			ops = append(ops, m[1])
+		}
+	}
+	return ops
+}
+
+// Truncation is an allow-list. Deferring a ported operation would silently stop
+// comparing most steps, so the set is pinned here and derived independently.
+// Porting an operation means deleting it from both places.
+func TestDeferredIsExactlyTheUnportedOperations(t *testing.T) {
+	pinned := []string{"authorize_partial", "compile_candidate", "export_release", "qualify",
+		"replay", "report_block", "resolve_block"}
+	listed, unported := []string{}, []string{}
+	for op := range deferred {
+		listed = append(listed, op)
+	}
+	operations := referenceOperations(t)
+	for _, op := range operations {
+		if invoke, _ := call(nil, op, json.RawMessage(`{}`)); invoke == nil {
+			unported = append(unported, op)
+		}
+	}
+	slices.Sort(listed)
+	slices.Sort(unported)
+	if len(operations) != 23 {
+		t.Fatalf("reference operations changed: %v", operations)
+	}
+	if !reflect.DeepEqual(listed, pinned) || !reflect.DeepEqual(unported, pinned) {
+		t.Fatalf("deferred %v, unported %v, want %v", listed, unported, pinned)
+	}
+}
+
+func TestTruncationOnAPortedOperationFails(t *testing.T) {
+	before, after := states(t)
+	null, _ := decisions.Digest(nil)
+	deferred["propose"] = true
+	defer delete(deferred, "propose")
+	report, err := replayTraces(t, one("cut", before, step("propose", proposeArgs, `"result":"`+null+`"`, after)))
+	if err == nil || len(report.Failed) != 1 || len(report.Truncated) != 0 {
+		t.Fatalf("ported operation was skipped: %+v %v", report, err)
 	}
 }

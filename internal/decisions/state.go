@@ -3,9 +3,9 @@ package decisions
 // StateDigest is the canonical observable ledger state compared, call by call,
 // with prototype/go_trace_conformance.py. Keep both definitions identical.
 func (l *Ledger) StateDigest() (string, error) {
-	transitions := map[string][]string{}
+	transitions := map[string][]any{}
 	for head, t := range l.transitions {
-		transitions[head] = []string{t.before, t.plan, t.materiality}
+		transitions[head] = t.record()
 	}
 	none := []string{}
 	return Digest(map[string]any{
@@ -23,4 +23,16 @@ func (l *Ledger) StateDigest() (string, error) {
 		"observations": l.observations, "observation_ids": keys(l.observationIDs),
 		"blockers": l.snapshots[l.head].Blockers,
 	})
+}
+
+// record mirrors the reference's (before, plan, judgment) tuple, where a
+// transition without an impact plan holds None rather than "".
+func (t transition) record() []any {
+	optional := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	return []any{t.before, optional(t.plan), optional(t.materiality)}
 }
