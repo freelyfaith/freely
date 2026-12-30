@@ -92,7 +92,7 @@ match every step. A trace reaching an unported operation (`authorize_partial`,
 never as passed; any other unknown operation is a failure. A ledger on which a
 test replaces a gate is no longer the reference and is left out of the export
 (currently four). Currently 153 traces
-pass in full and 29 are truncated, all at `compile_candidate`, so reference
+pass in full and 30 are truncated, all at `compile_candidate`, so reference
 scenarios after that point are **not yet compared**. These include the reference
 T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
 acceptance rows are not fully compared until part 3, which must reach zero

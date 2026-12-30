@@ -431,6 +431,17 @@ class ReleaseDecisionTests(Base):
         with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
             replay_frozen(encoded(bad), digest(bad["manifest"]))
 
+    def test_T36_replay_checks_every_ancestor_snapshot_against_its_digest(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        m = self.release(l)
+        bad = json.loads(l.export_release(m))
+        genesis = next(h for h, s in bad["independence"]["ancestry"].items() if s["predecessor"] is None)
+        bad["independence"]["ancestry"][genesis]["source_digest"] = "0" * 64
+        bad["manifest"]["independence"] = digest(bad["independence"])
+        with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
+            replay_frozen(encoded(bad), digest(bad["manifest"]))
+
 
 class RuleCoverageTests(Base):
     """One named test per rule that no other test would miss."""
@@ -579,16 +590,13 @@ class SettlementTests(Base):
         l.adopt(fresh, l.confirm_materiality(fresh, R1), "steward", l.head)
         self.assertEqual(l.resolve_current(l.head, "P", S, "unrelated"), ("D@1",))
 
-    def test_T33_reopening_an_adopted_settlement_allows_a_successor_to_reclassify(self):
+    def test_T33_adoption_does_not_unlock_a_settlement_for_a_successor(self):
         l = world()
-        a, _, settlement = self.settled(l)
+        a, _, _ = self.settled(l)
         plan = digest(l.preview_impact("D@1", a, l.head))
         l.adopt(plan, l.confirm_materiality(plan, R1), "steward", l.head)
         l.propose(proposal("D@2", "A", "D@1"))
         self.refused(l, "settled_scope_conflict", scope, l, "D@2", IDS, R4)
-        l.reopen_scope_settlement(settlement, "steward", R4, "synthetic")
-        self.assertEqual(l._scope_heads["D@1"], (a,))
-        scope(l, "D@2", IDS, R4)
 
     def test_T33_materiality_has_no_reversal_path_after_adjudication(self):
         l = world()

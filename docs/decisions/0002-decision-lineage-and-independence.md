@@ -76,6 +76,9 @@ that either is right.
   bundle. Replay checks that a bundle is consistent, not that its history happened.
 - Participation is keyed by actor ID. No authentication or identity resolution.
 - Strict exclusion can exhaust a small pool. It fails closed with no override.
+- The release re-check covers only decisions governing a released occurrence. An
+  adoption that removed a policy, so that no decision governs the occurrence, is
+  not re-checked.
 - The read-only fixture Preview does not implement inheritance; it refuses with
   `unsupported_lineage_history`.
 - The release compiler and frozen replay are corrected in Python only. The Go port

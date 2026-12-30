@@ -1021,6 +1021,17 @@ SCRIPTS = (
 )
 
 
+# Tests that replace a gate on one ledger to prove the release re-checks it. Any
+# other excluded trace fails the export, so conformance cannot shrink unnoticed.
+_RECHECK = "test_lineage_and_independence.ReleaseDecisionTests.test_T36_compiler_rechecks_"
+GATE_REPLACED = {
+    _RECHECK + "counted_source_judgments#1",
+    _RECHECK + "counted_source_judgments#2",
+    _RECHECK + "the_adjudicator_who_made_a_judgment_count#1",
+    _RECHECK + "the_adopting_steward#1",
+}
+
+
 def run_reference_tests(recorder):
     tests = Path(__file__).resolve().parent.parent / "tests"
 
@@ -1045,7 +1056,9 @@ def build_suite():
             if not recorder.counts.get(recorder.label):
                 raise AssertionError("script produced no trace: " + script.__name__)
     kept = [t for t in recorder.traces if "bypassed" not in t]
-    print(f"excluded {len(recorder.traces) - len(kept)} traces with a replaced gate", file=sys.stderr)
+    excluded = {t["name"] for t in recorder.traces if "bypassed" in t}
+    if excluded != GATE_REPLACED:
+        raise SystemExit(f"unexpected gate-replaced traces: {sorted(excluded ^ GATE_REPLACED)}")
     return {"kind": KIND, "traces": kept}
 
 
