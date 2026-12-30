@@ -8,6 +8,7 @@ package decisions
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // Participation is one retained act on a proposal. Other names the second
@@ -144,11 +145,44 @@ func (l *Ledger) family(ref string) map[string]bool {
 func (l *Ledger) equivalents(ref string) map[string]bool {
 	out := map[string]bool{}
 	for other, q := range l.proposals {
-		if l.sameKey(other, ref) && q.Value == l.proposals[ref].Value {
+		if l.sameKey(other, ref) && restated(q.Value) == restated(l.proposals[ref].Value) {
 			out[other] = true
 		}
 	}
 	return out
+}
+
+// selection is who adjudicated a record, and how much participation preceded it.
+type selection struct {
+	Who string
+	Cut int
+}
+
+// MarshalJSON matches the reference's tuple.
+func (s selection) MarshalJSON() ([]byte, error) { return json.Marshal([]any{s.Who, s.Cut}) }
+
+// adoption freezes what was known when a steward adopted, so that a release can
+// re-check the act as it stood.
+type adoption struct {
+	Cut           int                  `json:"cut"`
+	Adjudications map[string]selection `json:"adjudications"`
+}
+
+func (l *Ledger) adjudicates(record string) bool {
+	_, found := l.adjudicated[record]
+	return found
+}
+
+// selectAdjudicated records an independent adjudicator's act.
+func (l *Ledger) selectAdjudicated(ref, record, reviewer string) {
+	l.adjudicated[record] = selection{reviewer, len(l.participation)}
+	l.participate(Participation{ref, reviewer, adjudicated, ""})
+}
+
+// restated is a value as compared for material difference: spacing is ignored,
+// case is not. It splits on the characters blank treats as space.
+func restated(value string) string {
+	return strings.Join(strings.FieldsFunc(value, space), " ")
 }
 
 // Distinctness records that two proposals on one rule key differ materially.
@@ -173,7 +207,7 @@ func (l *Ledger) DetermineDistinct(ref, prior, reviewer, reason string) (string,
 	if err := l.grant(reviewer, "source_reviewer", p.Profile, p.Source, true); err != nil {
 		return "", err
 	}
-	if ref == prior || !l.sameKey(ref, prior) || p.Value == q.Value || slices.Contains(l.ancestors(ref), prior) ||
+	if ref == prior || !l.sameKey(ref, prior) || restated(p.Value) == restated(q.Value) || slices.Contains(l.ancestors(ref), prior) ||
 		slices.Contains(l.ancestors(prior), ref) || blank(reason) {
 		return "", refuse("invalid_distinctness")
 	}

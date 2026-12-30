@@ -202,14 +202,15 @@ func call(l *decisions.Ledger, op string, raw json.RawMessage) (func() (any, err
 		}, decode(raw, &a)
 	case "adjudicate_materiality":
 		var a struct {
-			PlanID   string   `json:"plan_id"`
-			Selected string   `json:"selected"`
-			Expected []string `json:"expected"`
-			Reviewer string   `json:"reviewer"`
-			Reason   string   `json:"reason"`
+			PlanID   string         `json:"plan_id"`
+			Selected *string        `json:"selected"`
+			Expected []string       `json:"expected"`
+			Reviewer string         `json:"reviewer"`
+			Reason   string         `json:"reason"`
+			Tiers    map[string]int `json:"tiers"`
 		}
 		return func() (any, error) {
-			return l.AdjudicateMateriality(a.PlanID, a.Selected, a.Expected, a.Reviewer, a.Reason)
+			return l.AdjudicateMaterialityAt(a.PlanID, a.Selected, a.Expected, a.Tiers, a.Reviewer, a.Reason)
 		}, decode(raw, &a)
 	case "adopt":
 		var a struct {

@@ -61,7 +61,7 @@ def state(ledger):
         "states": ledger._states, "scope_heads": ledger._scope_heads,
         "scope_authority": ledger._scope_authority,
         "materiality_heads": ledger._materiality_heads,
-        "review_heads": ledger._review_heads, "adjudicated": ledger._adjudicated,
+        "review_heads": ledger._review_heads, "adjudicated": ledger._adjudicated, "adoptions": ledger._adoptions,
         "participation": ledger._participation, "review_cuts": ledger._review_cuts,
         "transitions": ledger._transitions, "questions": ledger._questions,
         "observations": ledger._observations,
@@ -129,6 +129,10 @@ class Recorder:
             if self.depth:
                 return original(ledger, *args, **kwargs)
             _, trace = self.ledgers[id(ledger)]
+            # A test that replaces a gate on one ledger is no longer exercising
+            # the reference, so that ledger's life is not conformance evidence.
+            if any(hasattr(Ledger, attribute) for attribute in vars(ledger)):
+                trace["bypassed"] = True
             bound = signature.bind(ledger, *args, **kwargs)
             bound.apply_defaults()
             for key in list(bound.arguments)[1:]:
@@ -419,6 +423,32 @@ def replan_with_unresolved_conflict():
     refuses("stale_or_invalid_conflict", l.adjudicate_materiality, fresh, m, [m], "source-reviewer-3", "r")
     l.adjudicate_materiality(old, high, [high, low], "source-reviewer-3", "synthetic")
     l.adopt(fresh, m, "steward", l.head, q)
+
+
+def incomparable_judgments():
+    l = world((grant("source-reviewer-4", "source_reviewer"), grant("source-reviewer-5", "source_reviewer")))
+    ids = ("g1", "unrelated")
+    adopt(l, proposal("D@0"), ids)
+    q = inquiry(l, "D@0")
+    _, _, plan = planned(l, proposal("D@1", "B", "D@0"), ids)
+    a = l.confirm_materiality(plan, "source-reviewer-3", {"P:g1": FULL, "P:unrelated": TARGETED})
+    b = l.confirm_materiality(plan, "source-reviewer-4", {"P:g1": TARGETED, "P:unrelated": FULL})
+    adopt(l, proposal("Q@1", profile="Q"))
+    top = {"P:g1": FULL, "P:unrelated": FULL}
+    adj = l.adjudicate_materiality
+    refuses("invalid_tier_downgrade_or_coverage", adj, plan, a, [a, b], "source-reviewer-5", "r")
+    refuses("invalid_tier_downgrade_or_coverage", adj, plan, None, [a, b], "source-reviewer-5", "r",
+            {"P:g1": FULL})
+    refuses("invalid_tier_downgrade_or_coverage", adj, plan, None, [a, b], "source-reviewer-5", "r",
+            {**top, "P:g1": 4})
+    refuses("unknown_plan_or_judgment", adj, plan, None, [a, b], "source-reviewer-5", "r")
+    refuses("stale_or_invalid_conflict", adj, plan, a, [a, b], "source-reviewer-5", "r", top)
+    refuses("stale_or_invalid_conflict", adj, plan, None, [a], "source-reviewer-5", "r", top)
+    refuses("independent_adjudication_required", adj, plan, None, [a, b], "source-reviewer-3", "r", top)
+    new = adj(plan, None, [a, b], "source-reviewer-5", "synthetic maximum", top)
+    refuses("stale_or_invalid_conflict", adj, plan, None, [new], "source-reviewer-5", "r", top)
+    _, _, again = planned(l, proposal("D@1b", "B", "D@0"), ids)
+    l.adopt(again, l.confirm_materiality(again, "source-reviewer"), "steward", l.head, q)
 
 
 def renamed_proposal_after_escalation():
@@ -983,7 +1013,8 @@ SCRIPTS = (
     stale_head, stale_artifact_index, superseded_confirmation, different_reviewer_replacement,
     scope_adjudication, materiality_adjudication, overlapping_steward, contested_after_plan,
     agent_human_only,
-    replan_after_escalation, replan_with_unresolved_conflict, renamed_proposal_after_escalation,
+    replan_after_escalation, replan_with_unresolved_conflict, incomparable_judgments,
+    renamed_proposal_after_escalation,
     overwritten_adjudication, inherited_escalation_author_adopts,
     wrong_target_inquiry, unrelated_profile_between_preview_and_adopt, inquiries, self_retention,
     input_refusals, supersession_and_conflicts, mixed_tiers,
@@ -1013,7 +1044,9 @@ def build_suite():
             script()
             if not recorder.counts.get(recorder.label):
                 raise AssertionError("script produced no trace: " + script.__name__)
-    return {"kind": KIND, "traces": recorder.traces}
+    kept = [t for t in recorder.traces if "bypassed" not in t]
+    print(f"excluded {len(recorder.traces) - len(kept)} traces with a replaced gate", file=sys.stderr)
+    return {"kind": KIND, "traces": kept}
 
 
 if __name__ == "__main__":

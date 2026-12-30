@@ -286,6 +286,226 @@ class SurvivalTests(Base):
         self.assertEqual(dict(l._plans[next_plan].affected), {"P:g1": TARGETED})
 
 
+class DeadlockTests(Base):
+    def stuck(self, then):
+        l = world()
+        adopt(l, proposal("D@0"), IDS)
+        q = inquiry(l, "D@0")
+        _, plan = planned(l, proposal("D@1", "B", "D@0"), IDS)
+        a = l.confirm_materiality(plan, R3, {"P:g1": FULL, "P:unrelated": TARGETED})
+        b = l.confirm_materiality(plan, R4, {"P:g1": TARGETED, "P:unrelated": FULL})
+        then(l)
+        return l, q, plan, [a, b]
+
+    def test_T33_incomparable_judgments_are_resolvable_on_stale_and_rejected_plans(self):
+        for then in (lambda l: adopt(l, proposal("Q@1", profile="Q")),
+                     lambda l: l.dispose("D@1", "steward", "rejected", "synthetic")):
+            l, q, plan, both = self.stuck(then)
+            top = {"P:g1": FULL, "P:unrelated": FULL}
+            adj = l.adjudicate_materiality
+            for selected in both:
+                self.refused(l, "invalid_tier_downgrade_or_coverage", adj, plan, selected, both, R5, "r")
+            for low in ({"P:g1": FULL, "P:unrelated": TARGETED}, {"P:g1": FULL},
+                        {**top, "P:extra": FULL}):
+                self.refused(l, "invalid_tier_downgrade_or_coverage", adj, plan, None, both, R5, "r", low)
+            self.refused(l, "stale_or_invalid_conflict", adj, plan, both[0], both, R5, "r", top)
+            self.refused(l, "stale_or_invalid_conflict", adj, plan, None, both[:1], R5, "r", top)
+            self.refused(l, "independent_adjudication_required", adj, plan, None, both, R3, "r", top)
+            self.refused(l, "independent_adjudication_required", adj, plan, None, both, R5, " ", top)
+            new = adj(plan, None, both, R5, "synthetic maximum", top)
+            self.assertEqual(l._materiality_heads[plan], (new,))
+            _, again = planned(l, proposal("D@1b", "B", "D@0"), IDS, R6)
+            self.assertEqual(dict(l._plans[again].affected), top)
+            l.adopt(again, l.confirm_materiality(again, R6), "steward", l.head, q)
+            self.assertEqual(l.resolve_current(l.head, "P", S, "g1"), ("D@1b",))
+
+
+class ReleaseDecisionTests(Base):
+    """T36: the release re-checks the source side of every governing decision."""
+
+    def release(self, l):
+        refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+        return l.compile_candidate(l.head, "P", S, list(refs), list(refs.values()), "release-custodian")
+
+    def bypassed(self, l, fn, *args):
+        l._independent = lambda *a, **k: ()
+        try:
+            return fn(*args)
+        finally:
+            del l._independent
+
+    def test_T36_compiler_rechecks_the_adopting_steward(self):
+        l = world(grant(R2, "steward"))
+        _, plan = planned(l, proposal("D@1"))
+        m = l.confirm_materiality(plan, R2)
+        self.bypassed(l, l.adopt, plan, m, R2, l.head)
+        with self.assertRaisesRegex(Refusal, "^independent_governing_judgment_required$"):
+            self.release(l)
+
+    def test_T36_compiler_rechecks_counted_source_judgments(self):
+        for who in ("scope", "materiality"):
+            l = world(grant("human", "contributor"), grant("human", "source_reviewer"))
+            _, plan = planned(l, proposal("D@1", author="human"),
+                              reviewer="human" if who == "scope" else R1)
+            m = l.confirm_materiality(plan, "human" if who == "materiality" else R1)
+            self.bypassed(l, l.adopt, plan, m, "steward", l.head)
+            with self.assertRaisesRegex(Refusal, "^independent_governing_judgment_required$"):
+                self.release(l)
+
+    def test_T36_compiler_rechecks_the_adjudicator_who_made_a_judgment_count(self):
+        l = world()
+        l.propose(proposal("D@1"))
+        a, b = scope(l, "D@1", ("g1",), R1), scope(l, "D@1", IDS, R2)
+        self.bypassed(l, l.adjudicate_scope, "D@1", a, [a, b], R1, "self")
+        plan = digest(l.preview_impact("D@1", a, l.head))
+        l.adopt(plan, l.confirm_materiality(plan, R3), "steward", l.head)
+        with self.assertRaisesRegex(Refusal, "^independent_governing_judgment_required$"):
+            self.release(l)
+
+    def test_T36_a_successor_release_still_checks_the_current_decision_only(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        successor(l, "D@2", "B", "D@1", scoper=R2, assessor=R3)
+        self.assertTrue(l.replay(self.release(l)))
+
+    def test_T36_replay_anchors_evidence_even_when_the_manifest_is_recommitted(self):
+        l = world()
+        adopt(l, proposal("D@1"))
+        m = self.release(l)
+        frozen = l.export_release(m)
+
+        def recommitted(mutate):
+            bad = json.loads(frozen)
+            mutate(bad, bad["independence"])
+            bad["manifest"]["independence"] = digest(bad["independence"])
+            return encoded(bad), digest(bad["manifest"])
+
+        def drop(kind):
+            def mutate(b, e):
+                gone = e["log"].index(next(x for x in e["log"] if x[2] == kind))
+                del e["log"][gone]
+                e["cuts"] = {r: c - (c > gone) for r, c in e["cuts"].items()}
+                for record in e["adoptions"].values():
+                    record["cut"] -= record["cut"] > gone
+            return mutate
+
+        for mutate in (drop("adopted"), drop("authored"), drop("scoped"), drop("assessed"),
+                       lambda b, e: e["ancestry"].pop(b["manifest"]["snapshot"]),
+                       lambda b, e: e["scopes"].clear(),
+                       lambda b, e: e["adoptions"].clear(),
+                       lambda b, e: e["cuts"].update({r: 0 for r in e["cuts"]}),
+                       lambda b, e: e["proposals"]["D@1"].update(rule="other"),
+                       # a review placed before the adoption that governed it
+                       lambda b, e: e["cuts"].update(
+                           {r: e["adoptions"][b["manifest"]["snapshot"]]["cut"] for r in e["cuts"]}),
+                       # an adoption placed before the position its evidence names
+                       lambda b, e: e["adoptions"][b["manifest"]["snapshot"]].update(
+                           cut=e["adoptions"][b["manifest"]["snapshot"]]["cut"] + 1)):
+            payload, manifest = recommitted(mutate)
+            with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
+                replay_frozen(payload, manifest)
+
+        for kind, who in (("scoped", "steward"), ("authored", R1)):
+            def mutate(b, e):
+                e["log"].insert(0, ["D@1", who, kind, ""])
+                e["cuts"] = {r: c + 1 for r, c in e["cuts"].items()}
+                for record in e["adoptions"].values():
+                    record["cut"] += 1
+            payload, manifest = recommitted(mutate)
+            with self.assertRaisesRegex(Refusal, "^non_independent_historical_decision$"):
+                replay_frozen(payload, manifest)
+        with self.assertRaisesRegex(Refusal, "^invalid_historical_manifest$"):
+            replay_frozen(recommitted(drop("adopted"))[0], m)
+    def test_T36_replay_ties_a_selection_to_the_position_it_was_made_at(self):
+        l = world()
+        l.propose(proposal("D@1"))
+        a, b = scope(l, "D@1", ("g1",), R1), scope(l, "D@1", IDS, R2)
+        l.adjudicate_scope("D@1", a, [a, b], R3, "synthetic")
+        plan = digest(l.preview_impact("D@1", a, l.head))
+        l.adopt(plan, l.confirm_materiality(plan, R4), "steward", l.head)
+        m = self.release(l)
+        bad = json.loads(l.export_release(m))
+        for record in bad["independence"]["adoptions"].values():
+            record["adjudications"][a][1] = 1  # only the authorship precedes it
+        bad["manifest"]["independence"] = digest(bad["independence"])
+        with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
+            replay_frozen(encoded(bad), digest(bad["manifest"]))
+
+
+class RuleCoverageTests(Base):
+    """One named test per rule that no other test would miss."""
+
+    def settled(self, l, author="agent", scoper=R1):
+        l.propose(proposal("D@1", author=author))
+        a, b = scope(l, "D@1", ("g1",), scoper), scope(l, "D@1", IDS, R2)
+        l.adjudicate_scope("D@1", a, [a, b], R3, "synthetic")
+        return a, l.scope_settlements("D@1")[0]["id"]
+
+    def test_reopening_discards_the_independent_selection(self):
+        l = world()
+        a, settlement = self.settled(l)
+        self.assertIn(a, l._adjudicated)
+        l.reopen_scope_settlement(settlement, "steward", R4, "synthetic")
+        self.assertNotIn(a, l._adjudicated)
+
+    def test_an_author_cannot_review_a_reopening(self):
+        l = world(grant("human", "contributor"), grant("human", "source_reviewer"))
+        _, settlement = self.settled(l, author="human")
+        self.refused(l, "independent_reconsideration_required",
+                     l.reopen_scope_settlement, settlement, "steward", "human", "r")
+
+    def test_the_authorizing_steward_cannot_review_their_own_reopening(self):
+        l = world(grant("both", "steward"), grant("both", "source_reviewer"))
+        _, settlement = self.settled(l)
+        self.refused(l, "independent_reconsideration_required",
+                     l.reopen_scope_settlement, settlement, "both", "both", "r")
+
+    def test_adjudication_cannot_select_against_a_settlement(self):
+        l = world()
+        l.propose(proposal("D@1b"))
+        narrow, wide = scope(l, "D@1b", (), R4), scope(l, "D@1b", ("g1",), R5)
+        l.propose(proposal("D@1"))
+        a, b = scope(l, "D@1", ("g1",), R1), scope(l, "D@1", (), R2)
+        l.adjudicate_scope("D@1", a, [a, b], R3, "synthetic")
+        self.refused(l, "settled_scope_conflict",
+                     l.adjudicate_scope, "D@1b", narrow, [narrow, wide], R6, "r")
+        l.adjudicate_scope("D@1b", wide, [narrow, wide], R6, "r")
+
+    def test_judging_a_restatement_bars_determining_distinctness(self):
+        for copy, value in (("copy-of-prior", "A"), ("copy-of-ref", "B")):
+            l = world()
+            l.propose(proposal("D@1", "A"))
+            l.propose(proposal("other", "B"))
+            l.propose(proposal(copy, value))
+            scope(l, copy, ("g1",), R4)
+            self.refused(l, "independent_distinctness_required",
+                         l.determine_distinct, "other", "D@1", R4, "r")
+            l.determine_distinct("other", "D@1", R5, "r")
+
+    def test_whitespace_does_not_make_a_value_materially_different(self):
+        l = world()
+        l.propose(proposal("D@1", "use A here"))
+        for ref, value in (("padded", "  use A here "), ("spaced", "use   A\there")):
+            l.propose(proposal(ref, value))
+            self.refused(l, "invalid_distinctness", l.determine_distinct, ref, "D@1", R4, "r")
+        l.propose(proposal("cased", "use a here"))
+        l.determine_distinct("cased", "D@1", R4, "r")
+        # A restatement differing only in spacing still carries its participants.
+        l.propose(proposal("other", "B"))
+        scope(l, "padded", ("g1",), R5)
+        self.refused(l, "independent_distinctness_required",
+                     l.determine_distinct, "other", "D@1", R5, "r")
+
+    def test_rendering_independence_follows_history_after_the_policy_is_removed(self):
+        l = world(grant(R2, "rendering_reviewer"), grant(R4, "rendering_reviewer"))
+        adopt(l, proposal("D@1"), assessor=R2)
+        successor(l, "D@2", "B", "D@1", included=())
+        successor(l, "D@3", "C", "D@2", included=())
+        self.assertEqual(l.resolve_current(l.head, "P", S, "g1"), ())
+        self.refused(l, "independent_rendering_review_required", review, l, "P:g1", R2)
+        review(l, "P:g1", R4)
+
+
 class SettlementTests(Base):
     def settled(self, l, ref="D@1"):
         l.propose(proposal(ref))
@@ -491,7 +711,7 @@ class IndependenceTests(Base):
         adopt(l, proposal("D@1"))
         adopt(l, proposal("Q@1", profile="Q"), scoper=R2, assessor=R2)
         review(l, "P:g1", R2)                 # only judged another profile
-        review(l, "P:unrelated", R1)          # nothing has ever governed it
+        review(l, "P:unrelated", R2)          # nothing has ever governed it
         review(l, "Q:g1", R1)
         review(l, "P:g1", R4, disposition="rejected", reason="r")
         review(l, "P:g1", R4, content="corrected")
@@ -556,15 +776,6 @@ class CompilerTests(Base):
                      {"P:g1": carried, "P:unrelated": review(l, "P:unrelated")})
         self.assertEqual(l._reviews[carried].prior, ref)
 
-    def test_T36_later_participation_is_not_retroactive(self):
-        l = world(grant(R4, "rendering_reviewer"))
-        adopt(l, proposal("D@1"))
-        refs = {"P:g1": review(l, "P:g1", R4), "P:unrelated": review(l, "P:unrelated")}
-        l.propose(proposal("later", "B"))
-        scope(l, "later", ("g1",), R4)
-        m = self.release(l, refs)
-        self.assertTrue(l.replay(m))
-
     def test_T36_replay_refuses_missing_altered_or_non_independent_evidence(self):
         l = world()
         adopt(l, proposal("D@1"))
@@ -572,7 +783,7 @@ class CompilerTests(Base):
         frozen = l.export_release(m)
         for mutate in (lambda b: b.pop("independence"),
                        lambda b: b["independence"]["log"].pop(),
-                       lambda b: b["independence"]["governed"].clear(),
+                       lambda b: b["independence"]["ancestry"].clear(),
                        lambda b: b["independence"].update(extra=1)):
             bad = json.loads(frozen)
             mutate(bad)

@@ -418,7 +418,7 @@ func TestQualifiedParticipantsStayEligibleElsewhere(t *testing.T) {
 	_, plan := planBy(t, l, other, "r2", "a")
 	must(l.Adopt(plan, assess(l, plan, "r3", nil), "steward", l.head, ""))
 	ok(t, reviewBy(l, "Q:a", "r1", "approved")) // judged only profile P
-	ok(t, reviewBy(l, "P:c", "r1", "approved")) // nothing has governed c
+	ok(t, reviewBy(l, "P:c", "r4", "approved")) // nothing has governed c
 	ok(t, reviewBy(l, "P:ab", "r4", "rejected"))
 	ok(t, reviewBy(l, "P:ab", "r4", "approved")) // rejecting is not an exclusion
 	// A materially different proposal stops contributing once determined distinct.

@@ -1,6 +1,9 @@
 # Engineering decision 0002 — Decision lineage, settlement and contextual independence
 
-- Status: accepted by project owner as defect corrections, December 29, 2026.
+- Status: the project owner ruled, on December 29, 2026, that the defects below
+  are to be corrected and set the independence requirements. The design choices
+  in this record are controller and implementer decisions that the owner has not
+  yet accepted.
 - Scope: Python reference and Go implementation; RFD 0002 §3.3 states the contract.
 - Revisit if fixtures or real review show that legitimate work cannot proceed, or
   that two proposals treated as unrelated here need to share obligations.
@@ -29,9 +32,15 @@ became unresolvable after two successors. All are defects, not behaviour to keep
   independence.
 - **Rendering independence** follows snapshot ancestry to every decision that ever
   governed the artifact, not a walk from the latest review.
-- **Release** re-checks counted and relied-on reviews from the participation log
-  as it stood at each review, freezes that evidence under the manifest, and replay
-  re-checks it without a ledger.
+- **Release** re-checks counted and relied-on reviews, and the adopting steward
+  and counted source judgments of every governing decision, from the
+  participation log as it stood at each act. It freezes that evidence and the
+  snapshot history under the manifest; replay derives what governed from that
+  history and re-checks it without a ledger.
+- **Incomparable materiality judgments** are resolved by a new judgment from the
+  independent adjudicator, never below the highest competing tier per artifact,
+  also on stale plans and rejected proposals. Without this, such a conflict
+  blocked overlapping adoption for good.
 
 ## Conformance
 
@@ -54,30 +63,37 @@ that either is right.
 
 ## Limits
 
-- Value equality is an exact string match. A reworded value is "different" for
-  distinctness, which therefore relies on the independent determiner's judgment.
+- Values are compared ignoring whitespace only. A reworded or re-cased value is
+  "different" for distinctness, which therefore relies on the independent
+  determiner's judgment.
 - Different rule keys, profiles and sources are not linked, even if a proposer
   chose a new rule key for the same subject.
 - Distinctness records are permanent. A determination made before the other
-  proposal gathers findings separates it from those later findings too.
-- Reopening a settlement on an adopted decision lets a successor reclassify
-  without a further adjudication; the steward and reviewer authorization is the
-  control.
-- An actor who decided an occurrence is *excluded* is not disqualified from
-  approving a rendering of it, because no decision has governed it.
+  proposal gathers findings separates it from those later findings too, and it
+  lifts a settlement lock that reached one proposal only through the other. One
+  independent source reviewer is enough for that.
+- "Altered" evidence is detectable only against a manifest ID held outside the
+  bundle. Replay checks that a bundle is consistent, not that its history happened.
 - Participation is keyed by actor ID. No authentication or identity resolution.
-- Judgments are evaluated as of when they were made. Owner question: should later
-  participation ever invalidate an unreleased approval?
 - Strict exclusion can exhaust a small pool. It fails closed with no override.
-- **Known deadlock.** Two materiality judgments on one plan that each exceed the
-  other on a different artifact cannot be adjudicated (neither selection may
-  lower a tier), and a third judgment needs a current plan, which a rejected or
-  stale plan never is. The conflict then blocks overlapping adoption across the
-  lineage; only a materially different, determined-distinct proposal escapes.
-  Before this change a new ref escaped it. Candidate fix for the owner: let an
-  adjudicator record the per-artifact maximum of the competing judgments.
-  Kept as is (fail closed) until decided.
 - The read-only fixture Preview does not implement inheritance; it refuses with
   `unsupported_lineage_history`.
 - The release compiler and frozen replay are corrected in Python only. The Go port
   is #17 part 3 and must carry these checks and tests.
+
+## Open questions for the owner
+
+None of these is pinned by a test as intended behaviour.
+
+- May a reviewer who judged an occurrence *excluded* from a decision approve a
+  rendering of it? No decision has governed it, so nothing currently bars them.
+- Should participation recorded after a review ever invalidate an unreleased
+  approval? Judgments are currently evaluated as of when they were made.
+- Inherited escalations have no release path, including an author's
+  `material=True` on a proposal that was rejected.
+- An adopting steward may decline a challenge to their own adoption.
+- Declining an inquiry, a partial outcome and inquiry custody are checked by role
+  only.
+- Reopening a settlement on an adopted decision lets a successor reclassify
+  without a further adjudication; the steward and reviewer authorization is the
+  only control.

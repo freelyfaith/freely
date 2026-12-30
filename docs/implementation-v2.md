@@ -89,8 +89,10 @@ unit tests plus adversarial scripts, and records every outermost call: arguments
 result digest or refusal code, and a canonical state digest afterwards. Go must
 match every step. A trace reaching an unported operation (`authorize_partial`,
 `compile_candidate`, `export_release`, `replay`) is reported as truncated there,
-never as passed; any other unknown operation is a failure. Currently 142 traces
-pass in full and 27 are truncated, all at `compile_candidate`, so reference
+never as passed; any other unknown operation is a failure. A ledger on which a
+test replaces a gate is no longer the reference and is left out of the export
+(currently four). Currently 153 traces
+pass in full and 29 are truncated, all at `compile_candidate`, so reference
 scenarios after that point are **not yet compared**. These include the reference
 T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
 acceptance rows are not fully compared until part 3, which must reach zero
@@ -125,21 +127,25 @@ were ruled defects and are corrected in the reference and in Go. What remains is
 a limit or an open question, not accepted behaviour to preserve; see
 [engineering decision 0002](decisions/0002-decision-lineage-and-independence.md).
 
-1. **Later participation and unreleased approvals.** A review is judged as of
+1. **Excluded occurrences.** May whoever judged an occurrence outside a
+   decision's scope approve its rendering? No decision has governed it.
+2. **Later participation and unreleased approvals.** A review is judged as of
    when it was made. Should later participation invalidate it before release?
-2. **Excluded occurrences.** Whoever judged an occurrence outside a decision's
-   scope may approve its rendering, since no decision has governed it.
-3. **Rule-key choice.** Lineage does not cross rule keys, profiles or sources. A
-   proposer choosing a new rule key for the same subject starts a new lineage.
-4. **Exact values.** A reworded value is distinct text; separating it still needs
-   an independent human determination, which is permanent.
-5. **Reopened settlements on adopted decisions** let a successor reclassify with
+3. **Inherited escalations have no release path,** including an author's
+   `material=True` on a rejected proposal.
+4. **Own-adoption challenges.** The adopting steward may decline a challenge to
+   their own adoption.
+5. **Role-only acts.** Declining an inquiry, a partial outcome and inquiry
+   custody (and release custody) check roles only.
+6. **Reopened settlements on adopted decisions** let a successor reclassify with
    no further adjudication.
-6. **Acts without an independence requirement.** Declining or accepting an
-   inquiry, partial-scope authorization and release custody check roles only.
-7. **Fixture Preview** refuses lineage history rather than implementing it.
-8. **Incomparable materiality judgments** on a rejected or stale plan cannot be
-   adjudicated and block overlapping adoption across the lineage.
+7. **Rule-key choice.** Lineage does not cross rule keys, profiles or sources. A
+   proposer choosing a new rule key for the same subject starts a new lineage.
+8. **Reworded values** are distinct text; separating one still needs an
+   independent human determination, which is permanent and can lift a settlement
+   lock.
+
+The fixture Preview refuses lineage history rather than implementing it.
 
 | Fixture slice coverage | Outside the fixture slice |
 | --- | --- |

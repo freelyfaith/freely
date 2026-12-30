@@ -44,8 +44,9 @@ type Ledger struct {
 	plans            map[string]Plan
 	materiality      map[string]Materiality
 	materialityHeads map[string][]string
-	adjudicated      map[string]bool // records an independent adjudicator selected
-	participation    []Participation // append-only
+	adjudicated      map[string]selection // records an independent adjudicator selected
+	adoptions        map[string]adoption  // by adopting snapshot
+	participation    []Participation      // append-only
 	distinctness     map[string]Distinctness
 	settlements      map[string]Settlement
 	reopenings       map[string]Reopening
@@ -72,7 +73,7 @@ func NewLedger(universes map[string][]string, grants []Grant, artifacts []Artifa
 		artifacts: map[string]Artifact{}, proposals: map[string]Proposal{}, states: map[string]string{},
 		scopes: map[string]Scope{}, scopeHeads: map[string][]string{}, scopeAuthority: map[string]string{},
 		snapshots: map[string]Snapshot{}, plans: map[string]Plan{}, materiality: map[string]Materiality{},
-		materialityHeads: map[string][]string{}, adjudicated: map[string]bool{}, participation: []Participation{},
+		materialityHeads: map[string][]string{}, adjudicated: map[string]selection{}, adoptions: map[string]adoption{}, participation: []Participation{},
 		distinctness: map[string]Distinctness{}, settlements: map[string]Settlement{},
 		reopenings: map[string]Reopening{}, reviewCuts: map[string]int{},
 		reviewHeads: map[string]string{}, reviews: map[string]Review{}, findings: map[string]Finding{}, transitions: map[string]transition{},
@@ -201,8 +202,11 @@ func encodable(values ...any) error {
 
 // blank matches Python's str.strip(), which also strips U+001C..U+001F.
 func blank(s string) bool {
-	return strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }) == ""
+	return strings.TrimFunc(s, space) == ""
 }
+
+// space matches the reference's str.isspace.
+func space(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
 
 // sorted returns a non-nil sorted copy.
 func sorted(xs []string) []string {

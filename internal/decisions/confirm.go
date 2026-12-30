@@ -149,8 +149,7 @@ func (l *Ledger) AdjudicateScope(ref, selected string, expected []string, review
 	}
 	l.settlements[settlementID] = settlement
 	l.scopeHeads[ref] = []string{selected}
-	l.participate(Participation{ref, reviewer, adjudicated, ""})
-	l.adjudicated[selected] = true
+	l.selectAdjudicated(ref, selected, reviewer)
 	l.scopeAuthority[ref] = authority
 	return selected, nil
 }

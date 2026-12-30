@@ -20,7 +20,7 @@ func (l *Ledger) StateDigest() (string, error) {
 		},
 		"states": l.states, "scope_heads": l.scopeHeads, "scope_authority": l.scopeAuthority,
 		"materiality_heads": l.materialityHeads, "review_heads": l.reviewHeads,
-		"adjudicated": keys(l.adjudicated), "participation": l.participation, "review_cuts": l.reviewCuts,
+		"adjudicated": l.adjudicated, "adoptions": l.adoptions, "participation": l.participation, "review_cuts": l.reviewCuts,
 		"transitions": transitions, "questions": l.questions,
 		"observations": l.observations, "observation_ids": keys(l.observationIDs),
 		"blockers": l.snapshots[l.head].Blockers,

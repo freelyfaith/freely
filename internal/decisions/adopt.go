@@ -29,7 +29,7 @@ func (l *Ledger) Adopt(planID, materialityID, steward, expected, inquiry string)
 	// The judgments counted here must not be an author's own, unless an
 	// independent adjudicator selected that exact record.
 	for _, counted := range [][2]string{{plan.Scope, l.scopes[plan.Scope].Reviewer}, {materialityID, m.Reviewer}} {
-		if !l.adjudicated[counted[0]] && l.disqualified(counted[1], "source_confirmation", l.family(p.Ref)) {
+		if !l.adjudicates(counted[0]) && l.disqualified(counted[1], "source_confirmation", l.family(p.Ref)) {
 			return "", refuse("independent_source_confirmation_required")
 		}
 	}
@@ -60,6 +60,13 @@ func (l *Ledger) Adopt(planID, materialityID, steward, expected, inquiry string)
 	}
 	l.snapshots[head], l.head = next, head
 	l.states[p.Ref] = "adopted"
+	record := adoption{Cut: len(l.participation), Adjudications: map[string]selection{}}
+	for _, id := range []string{plan.Scope, materialityID} {
+		if chosen, found := l.adjudicated[id]; found {
+			record.Adjudications[id] = chosen
+		}
+	}
+	l.adoptions[head] = record
 	l.participate(Participation{p.Ref, steward, adopted, ""})
 	if parent != "" {
 		l.states[parent] = "superseded"
