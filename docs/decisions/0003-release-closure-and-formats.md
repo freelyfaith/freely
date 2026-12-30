@@ -70,7 +70,7 @@ and replay now run one validator that states the invariants of a genuine history
 (RFD 0002 §8.1). Choices:
 
 - Adoptions that changed what governs a released occurrence are re-checked,
-  including removals, and so are withdrawals.
+  including removals, and so are withdrawals. (Now all are; see below.)
 - A withdrawal's independence is checked at the first log entry for that actor,
   decision and kind. The log records an entry once, so this can only be earlier,
   and therefore never stricter, than the live check.
@@ -78,6 +78,29 @@ and replay now run one validator that states the invariants of a genuine history
   its governed sets support.
 - The log is indexed once, so re-checking adjudications no longer reads it again
   for each entry.
+
+## A fourth review: agreement between records
+
+The invariants above still named what earlier forgeries had broken. New ones
+passed: a deleted ancestor, a missing or misplaced log entry, a block lifted
+by its reporter, a plan that misstated its artifacts or the review it replaced.
+The validator is now organized by record: for each one, every other record the
+same act wrote or read, all compared (RFD 0002 §8.1). Choices:
+
+- **Every adoption and lift is re-checked**, not only those that touched a
+  released occurrence. The lifecycle could not have written the others either.
+- **A released artifact may be missing from an earlier plan** if it was registered
+  later. The review had proposed refusing every such omission; that would refuse
+  genuine releases. An omission is refused once a review or an earlier plan shows
+  the artifact was registered.
+- **A lifted finding's decision is inferred**, because the bundle carries only
+  findings still in force. Any decision that fits is enough.
+- **Entries absent after the last counted position are allowed.** Exports are cut
+  there, and earlier releases must still replay.
+- Earlier releases must still replay. All those made by each earlier commit's own
+  tests, and by random workflows run on each earlier version, do.
+- `tests/fixtures/releases/forged-histories.json` holds the altered bundles. The
+  Python tests build them and check the file; the Go tests read it.
 
 ## Open for the owner
 
@@ -107,15 +130,26 @@ and replay now run one validator that states the invariants of a genuine history
 - A consistent fabricated history is undetectable without authentication.
   Someone who rewrites the bundle and its trusted manifest ID can move a review
   to an earlier snapshot and position that would also have been genuine, rename a
-  participant, or leave out an act no other record requires. Signatures or an
-  authenticated log are needed to exclude that.
+  participant everywhere, or leave out an act no other record requires.
+  Signatures or an authenticated log are needed to exclude that.
+- The rules are written by hand from the lifecycle's gates. Nothing proves the
+  list complete, and a new gate or record needs its rule added here as well.
 - A block raised and lifted between a review and its predecessor leaves no
   finding in the bundle, so replay cannot see that it required a full review.
-- Participation in proposals that were never adopted, and retention, reopening
-  and block acts other than a withdrawal, are recorded in the log but not
-  compared with another record. Their independence is not re-checked.
+- Retention, reopening and determination entries, and participation in proposals
+  never adopted, have no other record in the bundle. Their order and independence
+  are checked, but leaving one out is not detectable (a determination must leave
+  its plan's count too). A reopening reviewer's rejected position is not recorded.
+- A lifted finding is not in the bundle, so which decision it concerned is known
+  only where one decision fits.
+- A plan's index, scope authority, inherited materiality and determination IDs
+  are digests of records the bundle does not carry, and are not checked.
+- Format 2a compared distinguished values without ignoring spacing. A 2a history
+  that distinguished two values differing only in spacing would be refused; no
+  such release is known.
 - Formats 1 and 2a record no materiality, so their review tiers are not compared
-  with it. A format 2a predecessor review's governed set is recorded, not derived.
+  with it. A format 2a governed set is recorded, not derived, except for
+  what still governs in the release snapshot.
 - Format 1 and 2a releases keep what they lack: format 1 records no participation
   evidence, so a lower-tier review's predecessor is named but not checked; 2a
   records nothing about adoptions. Earlier formats do not commit to their profile

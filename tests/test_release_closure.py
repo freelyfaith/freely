@@ -96,7 +96,7 @@ class ClosureTests(Base):
         _, _, frozen = released()
 
         def entry(e):
-            e["log"].append(["D@1", "nobody", "assessed", ""])
+            e["log"] += [["Q@1", "steward", "retained", ""], ["Q@1", "nobody", "retention_reviewed", ""]]
 
         def own_key(e, key):
             """A second record that answers to its own digest or key."""
@@ -340,7 +340,8 @@ class HistoricalFormatTests(Base):
         release = historical("2a")[0]
         bad = json.loads(release["bundle"])
         rid = bad["manifest"]["reviews"][0]
-        bad["independence"]["log"].append(["D@1", bad["reviews"][rid]["reviewer"], "scoped", ""])
+        bad["independence"]["log"] += [["D@1", "steward", "retained", ""],
+                                       ["D@1", bad["reviews"][rid]["reviewer"], "retention_reviewed", ""]]
         bad["independence"]["cuts"][rid] = len(bad["independence"]["log"])
         self.refused("non_independent_historical_review", *readdressed(bad))
 

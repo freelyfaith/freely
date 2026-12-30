@@ -1135,6 +1135,8 @@ GATE_REPLACED = {
     _RECHECK + "counted_source_judgments#2",
     _RECHECK + "the_adjudicator_who_made_a_judgment_count#1",
     _RECHECK + "the_adopting_steward#1",
+    *("test_release_records.ReleaseRecordTests.test_T44_A11_compile_refuses_a_block_lifted_by_a_participant"
+      f"#{n}" for n in range(1, 4)),
 }
 # Tests that write a review record into the ledger to prove the release re-checks
 # it. No call produced that state, so another implementation cannot reproduce it.

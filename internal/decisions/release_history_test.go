@@ -319,7 +319,7 @@ func refuses(t *testing.T, name, code string, act func()) {
 func TestEachLogRule(t *testing.T) {
 	proposals := map[string]Proposal{"A": prop("A", "a", ""), "B": prop("B", "b", "")}
 	log := []Participation{{"A", "agent", authored, ""}, {"B", "agent", authored, ""},
-		{"A", "r1", scoped, ""}, {"A", "steward", adopted, ""}}
+		{"A", "r1", scoped, ""}, {"A", "r1", assessed, ""}, {"A", "steward", adopted, ""}}
 	both := []Participation{{"A", "r2", distinguished, "B"}, {"B", "r2", distinguished, "A"}}
 	refuses(t, "genuine", "", func() { newHistory(slices.Concat(log, both), proposals, badDecision) })
 	for name, extra := range map[string][]Participation{
@@ -358,7 +358,23 @@ func TestEachTransitionRule(t *testing.T) {
 	check("block", "", step("block", "g", x, fg))
 	check("retained", "", step("retained", "f", x, []string{}))
 	check("withdrawn", "", step("withdrawn", "f", none, f))
+	elsewhere, longer := step("block", "g", x, fg), step("block", "g", x, fg)
+	elsewhere.SourceDigest, longer.Disposition = "other", append(longer.Disposition, "")
+	reviewed, inquired := step("block", "g", x, fg), step("block", "g", x, fg)
+	reviewed.Disposition, inquired.Disposition = []string{"block", "g", "", "x", ""}, []string{"block", "g", "", "", "x"}
 	for name, snap := range map[string]Snapshot{
+		"block reviewed":    reviewed,
+		"block inquired":    inquired,
+		"another source":    elsewhere,
+		"another act":       longer,
+		"listed twice":      step("adopt", "", [][2]string{{"A", "a"}, {"A", "a"}, {"X", "x"}}, f),
+		"block adds":        step("block", "g", both, fg),
+		"block held":        step("block", "f", x, []string{"f", "f"}),
+		"retained adds":     step("retained", "f", both, []string{}),
+		"retained keeps":    step("retained", "f", x, f),
+		"withdrawn adds":    step("withdrawn", "f", [][2]string{{"A", "a"}}, f),
+		"withdrawn unheld":  step("withdrawn", "g", none, f),
+		"unknown act":       step("unknown", "f", none, f),
 		"also removes":      step("adopt", "", [][2]string{{"A", "a"}}, f),
 		"also adds":         step("adopt", "", append(slices.Clone(both), [2]string{"Y", "y"}), f),
 		"also lifts":        step("adopt", "", both, []string{}),

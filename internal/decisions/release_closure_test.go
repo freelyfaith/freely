@@ -122,7 +122,8 @@ func TestReleaseRefusesExtraRecordsInEveryCollection(t *testing.T) {
 	for name, mutate := range map[string]mutation{
 		"log": func(b map[string]any) {
 			e := obj(b, "independence")
-			e["log"] = append(e["log"].([]any), []any{"D@1", "nobody", "assessed", ""})
+			e["log"] = append(e["log"].([]any), []any{"D@1", "steward", retained, ""},
+				[]any{"D@1", "nobody", retentionReviewed, ""})
 		},
 		"cuts":            add([]string{"independence", "cuts"}, "unused", 0),
 		"reviews":         addSpare("independence", "reviews"),
@@ -369,7 +370,8 @@ func TestEarlierReleaseFormatsAreClosedToo(t *testing.T) {
 		func(b map[string]any) {
 			rid := obj(b, "manifest")["reviews"].([]any)[0].(string)
 			e := obj(b, "independence")
-			e["log"] = append(e["log"].([]any), []any{"D@1", obj(b, "reviews", rid)["reviewer"], "scoped", ""})
+			e["log"] = append(e["log"].([]any), []any{"D@1", "steward", retained, ""},
+				[]any{"D@1", obj(b, "reviews", rid)["reviewer"], retentionReviewed, ""})
 			obj(e, "cuts")[rid] = len(e["log"].([]any))
 		})
 }

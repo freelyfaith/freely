@@ -469,7 +469,7 @@ class ReleaseHistoryTests(Forger):
                            "author": "agent", "supersedes": None}
                      for ref, value in (("A", "a"), ("B", "b"))}
         log = [["A", "agent", "authored", ""], ["B", "agent", "authored", ""],
-               ["A", R1, "scoped", ""], ["A", "steward", "adopted", ""]]
+               ["A", R1, "scoped", ""], ["A", R1, "assessed", ""], ["A", "steward", "adopted", ""]]
         pair = [["A", R2, "distinguished", "B"], ["B", R2, "distinguished", "A"]]
         _History(log + pair, proposals, DECISION)
         for name, extra in (("repeated", [log[2]]), ("adopted twice", [["A", R2, "adopted", ""]]),
@@ -508,6 +508,18 @@ class ReleaseHistoryTests(Forger):
                      step("retained", "f", [], []),
                      step("retained", "g", [["X", "x"]], ["f"]),
                      step("withdrawn", "f", [["X", "x"]], ["f"]),
+                     step("adopt", "", [["A", "a"], ["A", "a"], ["X", "x"]], ["f"]),
+                     step("block", "g", both, ["f", "g"]),
+                     dict(step("block", "g", [["X", "x"]], ["f", "g"]), disposition=["block", "g", "", "x", ""]),
+                     dict(step("block", "g", [["X", "x"]], ["f", "g"]), disposition=["block", "g", "", "", "x"]),
+                     step("block", "f", [["X", "x"]], ["f", "f"]),
+                     step("retained", "f", both, []),
+                     step("retained", "f", [["X", "x"]], ["f"]),
+                     step("withdrawn", "f", [["A", "a"]], ["f"]),
+                     step("withdrawn", "g", [], ["f"]),
+                     step("unknown", "f", [], ["f"]),
+                     dict(step("block", "g", [["X", "x"]], ["f", "g"]), source_digest="other"),
+                     dict(step("block", "g", [["X", "x"]], ["f", "g"]), disposition=["block", "g", "", "", "", ""]),
                      step("withdrawn", "f", [], [])):
             with self.subTest(snap=snap), self.assertRaisesRegex(Refusal, "^" + EVIDENCE + "$"):
                 check(snap)

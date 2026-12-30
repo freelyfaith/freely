@@ -266,7 +266,11 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 	if err != nil {
 		return "", err
 	}
-	if err := l.recheck(gathered, artifacts, counted); err != nil {
+	snap, findings := l.snapshots[l.head], map[string]Finding{}
+	for _, id := range snap.Blockers {
+		findings[id] = l.findings[id]
+	}
+	if err := l.recheck(gathered, artifacts, counted, findings); err != nil {
 		return "", err
 	}
 	proofDigest, err := Digest(gathered)
@@ -274,7 +278,6 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 		return "", err
 	}
 	// The bundle is captured at authorization; replay never consults live heads.
-	snap := l.snapshots[l.head]
 	records, revisions := map[string]profileRecord{}, [][2]string{}
 	for _, name := range keys(l.profiles) {
 		records[name] = l.profileRecord(name, snap)
@@ -292,14 +295,11 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 		return "", err
 	}
 	b := bundle{Manifest: manifest, SourceUniverses: l.universes, Profiles: records, Snapshot: snap,
-		Proposals: map[string]Proposal{}, Scopes: map[string]Scope{}, Findings: map[string]Finding{},
+		Proposals: map[string]Proposal{}, Scopes: map[string]Scope{}, Findings: findings,
 		Artifacts: artifacts, Reviews: map[string]Review{}, Partial: partial, Independence: gathered}
 	for _, binding := range snap.Active {
 		b.Proposals[binding[0]] = l.proposals[binding[0]]
 		b.Scopes[binding[1]] = l.scopes[binding[1]]
-	}
-	for _, id := range snap.Blockers {
-		b.Findings[id] = l.findings[id]
 	}
 	for _, id := range counted {
 		b.Reviews[id] = l.reviews[id]
@@ -372,7 +372,8 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 
 // recheck runs the independence and predecessor rules replay will apply, over
 // the evidence about to be frozen: release never relies on an earlier gate.
-func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, counted []string) error {
+func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, counted []string,
+	findings map[string]Finding) error {
 	raw, err := parsed(gathered)
 	if err != nil {
 		return err
@@ -387,9 +388,10 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, count
 	}
 	chained := false
 	if err := guard("invalid_historical_independence", func() {
-		checkIndependence(raw, read, l.head, artifacts, counted,
+		checkIndependence(raw, read, l.head, artifacts, counted, l.universes, findings,
 			"independent_rendering_review_required", "independent_governing_judgment_required")
-		chained = validReviewChain(read.Reviews, counted, true) && validReviewTiers(read, artifacts, counted)
+		chained = validReviewChain(read.Reviews, counted, true) &&
+			validReviewTiers(raw, read, l.head, artifacts, counted, findings)
 	}); err != nil {
 		return err
 	}

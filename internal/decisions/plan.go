@@ -16,6 +16,21 @@ func (d PlanDelta) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]any{d.Occurrence, d.Old, d.New})
 }
 
+// UnmarshalJSON reads the reference's tuple.
+func (d *PlanDelta) UnmarshalJSON(raw []byte) error {
+	var x [3]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &d.Occurrence); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[1], &d.Old); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[2], &d.New)
+}
+
 // PlanTier is an affected artifact and its minimum or confirmed tier.
 type PlanTier struct {
 	ID   string

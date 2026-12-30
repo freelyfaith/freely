@@ -251,8 +251,8 @@ func TestCompilerRechecksTheSourceSideOfGoverningDecisions(t *testing.T) {
 	// judgment is backdated as if the adoption gate had not looked.
 	l := releaseWorld(t, human...)
 	adoptNew(t, l, prop("D@1", "A", ""), "", "a")
-	// Just after D@1 was authored.
-	l.participation = slices.Insert(l.participation, 1, Participation{"D@1", "steward", assessed, ""})
+	// Just after D@1 was scoped.
+	l.participation = slices.Insert(l.participation, 2, Participation{"D@1", "steward", assessed, ""})
 	for head, record := range l.adoptions {
 		record.Cut++
 		l.adoptions[head] = record
@@ -409,8 +409,8 @@ func TestReplayRechecksRecommittedEvidence(t *testing.T) {
 	insert := func(who, kind string) func(map[string]any) {
 		return func(b map[string]any) {
 			e := evidence(b)
-			// Just after D@1 was authored.
-			e["log"] = slices.Insert(log(e), 1, any([]any{"D@1", who, kind, ""}))
+			// Just after D@1 was scoped.
+			e["log"] = slices.Insert(log(e), 2, any([]any{"D@1", who, kind, ""}))
 			shift(e, 0, 1)
 		}
 	}
@@ -434,7 +434,7 @@ func TestReplayRechecksRecommittedEvidence(t *testing.T) {
 	cases := []c{
 		{"non_independent_historical_review", func(b map[string]any) {
 			e := evidence(b)
-			e["log"] = append(log(e), []any{"D@1", "rr", scoped, ""})
+			e["log"] = append(log(e), []any{"D@1", "steward", retained, ""}, []any{"D@1", "rr", retentionReviewed, ""})
 			for k := range obj(e, "cuts") {
 				obj(e, "cuts")[k] = len(log(e))
 			}
@@ -509,7 +509,7 @@ func TestReplayRefusesAForgedBlockedSnapshot(t *testing.T) {
 	l := governedRelease(t)
 	manifest := must(compileBoth(l, approveAll(t, l)))
 	finding := map[string]any{"target": "D@1", "profile": "P", "source": "S", "occurrences": []any{"a"},
-		"proposal_digest": "x", "reviewer": "r2", "reason": "forged"}
+		"proposal_digest": must(Digest(l.proposals["D@1"])), "reviewer": "r2", "reason": "forged"}
 	payload, id := edited(t, must(l.ExportRelease(manifest)), manifest, true, func(b map[string]any) {
 		fid := must(Digest(finding))
 		obj(b, "findings")[fid] = finding

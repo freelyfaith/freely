@@ -407,7 +407,7 @@ class ReleaseDecisionTests(Base):
 
         for kind, who in (("scoped", "steward"), ("adjudicated", "agent")):
             def mutate(b, e):
-                e["log"].insert(1, ["D@1", who, kind, ""])  # just after D@1 was authored
+                e["log"].insert(2, ["D@1", who, kind, ""])  # just after D@1 was scoped
                 e["cuts"] = {r: c + 1 for r, c in e["cuts"].items()}
                 for record in e["adoptions"].values():
                     record["cut"] += 1
@@ -801,7 +801,8 @@ class CompilerTests(Base):
         # A consistently re-committed bundle still cannot count a participant.
         bad = json.loads(frozen)
         rid = bad["manifest"]["reviews"][0]
-        bad["independence"]["log"].append(["D@1", "rendering-reviewer", "scoped", ""])
+        bad["independence"]["log"] += [["D@1", "steward", "retained", ""],
+                                       ["D@1", "rendering-reviewer", "retention_reviewed", ""]]
         bad["independence"]["cuts"][rid] = len(bad["independence"]["log"])
         bad["manifest"]["independence"] = digest(bad["independence"])
         with self.assertRaisesRegex(Refusal, "^non_independent_historical_review$"):

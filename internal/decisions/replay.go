@@ -25,6 +25,16 @@ type replayBundle struct {
 	Supplementary   map[string]json.RawMessage `json:"supplementary"`
 }
 
+// inForce is the findings that block something in the released snapshot. Any other
+// is unreferenced and is never consulted.
+func (b replayBundle) inForce() map[string]Finding {
+	out := map[string]Finding{}
+	for _, id := range b.Snapshot.Blockers {
+		out[id] = at(b.Findings, id)
+	}
+	return out
+}
+
 // proof is the participation evidence as replay reads it.
 type proof struct {
 	Log       []Participation           `json:"log"`
@@ -40,15 +50,19 @@ type proof struct {
 type provenAdoption struct {
 	Cut           int                  `json:"cut"`
 	Adjudications map[string]selection `json:"adjudications"`
-	Plan          struct {
-		Base           string        `json:"base"`
-		Proposal       string        `json:"proposal"`
-		Scope          string        `json:"scope"`
-		ProposalDigest string        `json:"proposal_digest"`
-		PriorReviews   []PriorReview `json:"prior_reviews"`
-		Affected       []PlanTier    `json:"affected"`
-	} `json:"plan"`
-	Materiality Materiality `json:"materiality"`
+	Plan          provenPlan           `json:"plan"`
+	Materiality   Materiality          `json:"materiality"`
+}
+
+type provenPlan struct {
+	Base           string        `json:"base"`
+	Proposal       string        `json:"proposal"`
+	Scope          string        `json:"scope"`
+	ProposalDigest string        `json:"proposal_digest"`
+	PriorReviews   []PriorReview `json:"prior_reviews"`
+	Delta          []PlanDelta   `json:"delta"`
+	Affected       []PlanTier    `json:"affected"`
+	Distinctness   []string      `json:"distinctness"`
 }
 
 // ReplayFrozen verifies a frozen manifest and its dependencies without a live
@@ -84,6 +98,20 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 		}
 		checkShape(shaped, bundleShape(format))
 		require(json.Unmarshal(payload, &b) == nil)
+		if digestOf(part(raw, "source_universes")) != b.Snapshot.SourceDigest {
+			deny("invalid_historical_source")
+		}
+		for _, ids := range b.SourceUniverses {
+			if !strictlySorted(ids) {
+				deny("invalid_historical_source")
+			}
+		}
+		for _, id := range b.Snapshot.Blockers {
+			at(b.Findings, id)
+			if digestOf(part(raw, "findings", id)) != id {
+				deny("invalid_historical_finding")
+			}
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -101,7 +129,8 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 			for _, a := range b.Manifest.Declared {
 				declared[a] = at(b.Artifacts, a)
 			}
-			checkIndependence(evidence, b.Independence, b.Manifest.Snapshot, declared, b.Manifest.Reviews, review, decision)
+			checkIndependence(evidence, b.Independence, b.Manifest.Snapshot, declared, b.Manifest.Reviews,
+				b.SourceUniverses, b.inForce(), review, decision)
 		})
 		if err != nil {
 			return nil, err
@@ -276,10 +305,6 @@ func reconstruct(raw any, b replayBundle, format string) []any {
 			deny(code)
 		}
 	}
-	check(digestOf(part(raw, "source_universes")) == snap.SourceDigest, "invalid_historical_source")
-	for _, ids := range b.SourceUniverses {
-		check(strictlySorted(ids), "invalid_historical_source")
-	}
 	profiles, records := releasedProfiles(b, format)
 	universe, known := b.SourceUniverses[m.Source]
 	check(slices.Contains(profiles, m.Profile) && known && (format == "3" || strictlySorted(profiles)) &&
@@ -298,10 +323,6 @@ func reconstruct(raw any, b replayBundle, format string) []any {
 	}
 	if format == "3" {
 		checkProfiles(raw, b, records)
-	}
-	for _, id := range snap.Blockers {
-		at(b.Findings, id)
-		check(digestOf(part(raw, "findings", id)) == id, "invalid_historical_finding")
 	}
 	checkPartial(raw, b)
 	check(len(m.Declared) == len(m.Artifacts) && len(m.Declared) == len(m.Reviews), "invalid_historical_artifact")
@@ -366,7 +387,8 @@ func reconstruct(raw any, b replayBundle, format string) []any {
 		reviews = b.Independence.Reviews
 	}
 	check(validReviewChain(reviews, m.Reviews, recorded) &&
-		(format == "1" || format == "2a" || validReviewTiers(b.Independence, b.Artifacts, m.Reviews)),
+		(format == "1" || format == "2a" || validReviewTiers(part(raw, "independence"), b.Independence,
+			m.Snapshot, b.Artifacts, m.Reviews, b.inForce())),
 		"invalid_historical_review")
 	omitted := []string{}
 	for _, o := range universe {

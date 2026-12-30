@@ -139,7 +139,7 @@ gate.
 | T24 | Covered for both directions of export and replay, alteration and missing dependencies. It is integrity against a manifest ID held elsewhere, not authenticity or proof the history happened |
 | T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader and profile-composition consequences are not exercised |
 | T36 | Covered in Python and Go: compile re-checks, frozen evidence and replay, to the extent each release format froze evidence. The injected and replaced-gate cases are tested separately in each language |
-| T37–T43 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; grants are not re-evaluated and partial omissions are not recomputed. Limits are in decision 0003 |
+| T37–T44 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; grants are not re-evaluated and partial omissions are not recomputed. Limits are in decision 0003 |
 | T27–T31 | Deferred (#18 onward) |
 
 "Covered" means these synthetic fixtures. It is not authenticated authority,
