@@ -2,7 +2,7 @@
 rfd: "0001"
 title: An Open Architecture for Scripture Translation
 status: Discussion
-revision: "0.9.3"
+revision: "0.10"
 project: Freely
 url: "/rfd/0001/"
 date: 2026-12-28
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.9.3 |
+| Revision | 0.10 |
 | Project | Freely · [freely.faith](https://freely.faith/) |
 | Date | December 28, 2026 |
 | Decision sought | Whether the proposed architecture and qualification approach warrant a collaborative prototype |
@@ -34,6 +34,8 @@ We propose an open architecture for translation rather than simply a new transla
 The research question extends beyond individual model accuracy to collective intelligence: can many human and AI contributors, working across passages, editions and time, accumulate reliable understanding without accumulating mistakes? Locally plausible drafts can become mutually inconsistent; outdated decisions, unauthorized exceptions and persuasive but incorrect prior conclusions can influence later work. Freely proposes to test whether evidence-first collaboration, explicit governing authority, independent observations and controlled reconsideration improve the reliability of the collective effort. Neither a larger model nor repeated agreement establishes that result. A specific research question is whether successive draft–critique–revision iterations increase fidelity to the original-language evidence, or instead propagate errors while increasing agreement, fluency or apparent confidence. A complementary question is whether source-admissible renderings communicate the warranted meaning to their intended readers in practice. Qualified source review and controlled reader studies should separately establish fidelity, comprehension and fitness for the edition’s purpose. We propose to measure the entire revision trajectory against independent source-based assessment and equal-budget alternatives, not merely the final output.
 
 This RFD describes a feasible starting architecture, a rigorous verification method, a public-domain licensing objective, and a qualification path beginning with a handful of passages before extending to complete books and ultimately whole-Bible editions. It invites discussion on whether the work should begin independently, in collaboration with existing projects, or as infrastructure contributed to an existing open translation.
+
+**Companion contracts and outputs.** Freely's three complementary outputs are qualified open Scripture editions, reusable Scripture knowledge/evidence, and open translation infrastructure that existing translation projects may adopt without surrendering their identity or editorial authority. The latter may be valuable even if Freely never publishes its own complete Bible. RFD 0001 remains the architectural and research proposal; RFD 0002 defines authority and decision lifecycle. The planned companion RFDs 0003 (edition profiles and translation methodology), 0004 (verification and qualification) and 0005 (Scripture knowledge model and interoperability) specify implementable contracts for the same architecture. They elaborate, rather than replace, the principles, research questions, stage budgets, rights conditions and safeguards in this RFD. All remain proposals, not adopted editorial policies.
 
 ## 1. Motivation
 
@@ -191,6 +193,8 @@ An ecumenical, evangelical, Catholic, Eastern Orthodox or other community-govern
 
 Profiles can share most approved passage renderings. Divergence should be explicit and justified, not demanded for its own sake. A profile may also require a different source passage (for example, a different Old Testament textual base) rather than merely choosing new English words for the same source.
 
+Treat canon/textual base, tradition-specific editorial commitments, translation philosophy, target language/register and presentation as independently describable dimensions of a composed profile. They are not a Cartesian product of interchangeable settings: a proposed combination must be compatible, explicitly scoped, and accepted by the responsible steward and qualified reviewers. A tradition may sponsor several registers (analytical, literary, general-reading or other accessibility goals); a register is not a theological tradition, and a tradition label does not imply a single methodology or institutional mandate. Common evidence may be reused across all, but an analytical English rendering is itself a translation, not a neutral pivot or the authoritative source for subsequent drafts. Distinguish reuse of identical reviewed bytes from inheritance of approval, verify the receiving profile's obligations and qualify any different edition selection independently. The edition-profile contract in RFD 0003 will specify composition, precedence, explicit incompatibilities, exact identities and scope-sensitive change.
+
 ### 4.3 Example: Genesis 1:2
 
 The phrase traditionally rendered “Spirit of God” contains the Hebrew expression רוּחַ אֱלֹהִים. The contextual sense of רוח and the construction are important translation questions. A translator must evaluate readings involving spirit, wind and breath against grammar, literary context, comparative usage and textual evidence. The project should not assume that each possible dictionary gloss is equally viable in this verse.
@@ -336,6 +340,8 @@ verification:
 ```
 
 Missing digests, alignments and approvals in this illustrative record are intentional. Such a record must be rejected by the release compiler. Operational records contain exact source and target spans, not merely convenient verse labels. IDs are stable; all substantive changes create new immutable revisions. References to approved revisions include a digest or resolve against the exact frozen manifest.
+
+A translation project may import its own licensed charter, glossaries, existing renderings and audit reports into a separate, provenance-labeled namespace. Import preserves attributed original records and exact source/revision identity where available; unknown source coverage, authority, rights or reviewer qualifications remain unknown, not inferred from a project's assertions. Imported artifacts can be evaluated, but neither their admission for research nor their mapping into Freely's data model grants them active governing authority or qualified release status. Adopt only through the receiving steward's scoped workflow, verify required dependencies and do not force existing projects to change canon, translation policy or public identity in exchange for using shared tools. RFD 0005 will detail interoperability and rights boundaries.
 
 ### 5.3 Generation and review workflow
 
@@ -494,6 +500,8 @@ Verification is a set of specific checks against an exact proposed revision.
 | Release integrity | Current approvals, rights, deterministic build, edition separation, regression checks, complete manifest | Guarantees process and artifact integrity, not theological infallibility |
 
 Do not combine these into a single confidence percentage that obscures the actual checks. Publish review coverage by layer, unresolved issue categories and the reviewed revision. A release gate requires zero known unresolved blocking findings in its declared scope, not a claim of zero possible unknown error.
+
+Use a versioned failure taxonomy and a machine-readable finding ledger in the verification contract (RFD 0004). Include supported corrections, rejected findings, genuine uncertainty and recurring errors rather than only successful edits. Distinguish source-level defects from policy violations, invalid evidence/authority, reader miscommunication, presentation problems and rights concerns. Preserve independent reviewer disagreement, the original exact candidate, correction and requalification; extracting a general rule from a correction is a separate authorized decision, never an automatic glossary update. A failure class and a severity are independent: materiality must be judged in context.
 
 ### 7.2 Finding and review records
 
@@ -934,6 +942,8 @@ The proposed methods and qualification plan stand on their own. No unpublished s
 ---
 
 ### Revision history
+
+- **0.10 — December 29, 2026:** Clarify the infrastructure, Scripture knowledge and edition outputs, independently describable edition dimensions, governed import, and verification records; introduce companion contracts without replacing earlier research, budgets or gates.
 
 - **0.9.3 — December 29, 2026:** Distinguish source fidelity, language quality, reader comprehension and preference; define reader evidence authority, exact dependencies and release coverage, a bounded Stage A reader study and held-out Stage B evaluation with negative controls. No additional Stage A candidate snapshots or translation approvals are implied.
 
