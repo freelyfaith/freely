@@ -84,8 +84,14 @@ func (l *Ledger) Consider(questionID, actor, decision, reason string, sourceRevi
 		return refuse("inactive_target")
 	}
 	if decision == "retained" {
-		for _, f := range l.snapshots[l.head].Blockers {
-			if l.findings[f].Target == q.Target {
+		// A predecessor's finding still fences the successor's occurrences.
+		snap := l.snapshots[l.head]
+		governed := l.scopes[activeScopes(snap)[q.Target]].Included
+		lineage := l.lineage(q.Target)
+		for _, id := range snap.Blockers {
+			f := l.findings[id]
+			if f.Target == q.Target || (lineage[f.Target] && slices.ContainsFunc(f.Occurrences,
+				func(o string) bool { return slices.Contains(governed, o) })) {
 				return refuse("unresolved_blocking_finding")
 			}
 		}
@@ -95,8 +101,11 @@ func (l *Ledger) Consider(questionID, actor, decision, reason string, sourceRevi
 		if err := l.grant(*sourceReviewer, "source_reviewer", p.Profile, p.Source, true); err != nil {
 			return err
 		}
-		if *sourceReviewer == actor {
+		if l.disqualified(*sourceReviewer, "retention_review", l.family(q.Target), party{disposingSteward, actor}) {
 			return refuse("independent_retention_review_required")
+		}
+		if l.disqualified(actor, "retention_disposition", l.family(q.Target)) {
+			return refuse("independent_retention_disposition_required")
 		}
 	}
 	if err := encodable(actor, reason, sourceReviewer); err != nil {
@@ -104,5 +113,9 @@ func (l *Ledger) Consider(questionID, actor, decision, reason string, sourceRevi
 	}
 	q.State = decision
 	l.questions[questionID] = q
+	if decision == "retained" {
+		l.participate(Participation{q.Target, actor, retained, ""})
+		l.participate(Participation{q.Target, *sourceReviewer, retentionReviewed, ""})
+	}
 	return nil
 }

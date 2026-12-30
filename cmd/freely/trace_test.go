@@ -148,7 +148,7 @@ func TestDeferredIsExactlyTheUnportedOperations(t *testing.T) {
 	}
 	slices.Sort(listed)
 	slices.Sort(unported)
-	if len(operations) != 23 {
+	if len(operations) != 26 {
 		t.Fatalf("reference operations changed: %v", operations)
 	}
 	if !reflect.DeepEqual(listed, pinned) || !reflect.DeepEqual(unported, pinned) {

@@ -166,10 +166,10 @@ func (l *Ledger) Qualify(artifactID, content, reviewer, expected string, tier in
 	if err != nil {
 		return "", err
 	}
-	if disposition == approved {
-		if err := l.independent(reviewer, a, transitions); err != nil {
-			return "", err
-		}
+	// Anyone qualified may reject, defer or request changes; only approval has
+	// to be independent, and an earlier rejection does not change who is.
+	if disposition == approved && !l.mayApprove(reviewer, a) {
+		return "", refuse("independent_rendering_review_required")
 	}
 	if tier < Full {
 		if !hasSelection || old.Disposition != approved || len(transitions) == 0 {
@@ -189,29 +189,6 @@ func (l *Ledger) Qualify(artifactID, content, reviewer, expected string, tier in
 		return "", err
 	}
 	l.reviews[id], l.reviewHeads[a.ID] = review, id
+	l.reviewCuts[id] = len(l.participation)
 	return id, nil
-}
-
-// independent refuses a reviewer who was a source authority for adopting any
-// decision now governing the artifact, or any plan in its reviewed interval.
-func (l *Ledger) independent(reviewer string, a Artifact, transitions []TransitionRef) error {
-	refs := []string{}
-	for _, o := range a.Occurrences {
-		governing, err := l.resolve(l.snapshots[l.head], a.Profile, a.Source, o, "", false)
-		if err != nil {
-			return err
-		}
-		refs = append(refs, governing...)
-	}
-	for _, t := range transitions {
-		if t.Plan != "" {
-			refs = append(refs, l.plans[t.Plan].Proposal)
-		}
-	}
-	for _, ref := range refs {
-		if slices.Contains(l.adoptedAuthority[ref], reviewer) {
-			return refuse("independent_rendering_review_required")
-		}
-	}
-	return nil
 }

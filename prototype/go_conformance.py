@@ -27,6 +27,7 @@ def snapshot(ledger):
         "prior_materiality_proposals": sorted({
             ledger._plans[m.plan].proposal for m in ledger._materiality.values()
         }),
+        "settled_scope_proposals": sorted({s.proposal for s in ledger._settlements.values()}),
         "findings": {k: asdict(v) for k, v in ledger._findings.items()},
         "artifacts": [asdict(a) for a in sorted(ledger.artifacts.values(), key=lambda a: a.id)],
     }
@@ -131,6 +132,20 @@ def build_suite():
     resolve("block excludes unrelated occurrence", "blocked", l, source, "unrelated")
     preview("defer unsupported blocked preview", "blocked", l, "D@2", s,
             {"error": "unsupported_blocked_preview"})
+    # The reference inherits lineage history here; the slice must refuse instead.
+    l, source, _ = genesis_fixture()
+    s = prepare(l, proposal(source, "D@1"), ("g1",))
+    l.confirm_materiality(digest(l.preview_impact("D@1", s, l.head)), "source-reviewer")
+    l.dispose("D@1", "steward", "rejected", "synthetic refusal")
+    s = prepare(l, proposal(source, "D@1b"), ("g1",))
+    preview("defer unsupported lineage history", "lineage", l, "D@1b", s,
+            {"error": "unsupported_lineage_history"})
+    l, source, _ = genesis_fixture()
+    s = prepare(l, proposal(source, "D@1"), ("g1",))
+    competing = l.confirm_scope("D@1", [], ["g1", "unrelated"], [], "source-reviewer-2")
+    l.adjudicate_scope("D@1", s, [s, competing], "source-reviewer-3", "synthetic")
+    preview("defer unsupported settled scope", "settled", l, "D@1", s,
+            {"error": "unsupported_lineage_history"})
     l, source, _ = genesis_fixture()
     adopt(l, proposal(source, "old"), ("g1",))
     old_head = l.head

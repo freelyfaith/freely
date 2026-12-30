@@ -93,6 +93,8 @@ class Impact:
     delta: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
     # artifact id, minimum tier; deduplicated
     affected: tuple[tuple[str, int], ...]
+    # recorded distinctness determinations naming this proposal
+    distinctness: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,122 @@ class Manifest:
     artifacts: tuple[str, ...]
     custodian: str
     partial_scope: str | None = None
+    independence: str = ""  # digest of the frozen participation evidence
+
+
+@dataclass(frozen=True)
+class Distinctness:
+    ref: str
+    prior: str
+    reviewer: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Settlement:
+    """The outcome of one adjudicated scope conflict (RFD 0002 §3.3)."""
+    proposal: str
+    competing: tuple[str, ...]
+    selected: str
+    adjudicator: str
+    reviewers: tuple[str, ...]
+    reason: str
+    contested: tuple[tuple[str, str], ...]  # (occurrence, chosen classification)
+    sequence: int
+
+
+@dataclass(frozen=True)
+class Reopening:
+    settlement: str
+    steward: str
+    reviewer: str
+    reason: str
+
+
+# --- lineage and independence (RFD 0002 §3.3) --------------------------------
+# Pure functions of retained records, shared by the ledger and frozen replay.
+# `proposals` maps ref -> Proposal payload as a dict. A participation entry is
+# (proposal ref, actor, kind, other ref); `other` is used by distinctness only.
+
+SOURCE_PARTICIPATION = frozenset({
+    "authored", "scoped", "assessed", "adjudicated", "distinguished", "reopen_reviewed",
+    "reported", "block_reviewed", "retention_reviewed"})
+STEWARD_PARTICIPATION = frozenset({"adopted", "retained", "block_disposed", "reopen_authorized"})
+
+# requirement -> participation kinds, or named parties of the act, that disqualify.
+# Holding a role makes an actor eligible to contribute; this table decides whether
+# the contribution may satisfy a requirement for independent verification.
+INDEPENDENCE = {
+    "adoption": SOURCE_PARTICIPATION,
+    "source_confirmation": frozenset({"authored"}),
+    "adjudication": SOURCE_PARTICIPATION,
+    "rendering_approval": SOURCE_PARTICIPATION | STEWARD_PARTICIPATION,
+    "retention_review": frozenset({"authored", "adopted", "disposing_steward"}),
+    "retention_disposition": SOURCE_PARTICIPATION,
+    "block_review": frozenset({"authored", "reporter", "disposing_steward"}),
+    "block_disposition": SOURCE_PARTICIPATION,
+    "distinctness": (SOURCE_PARTICIPATION | STEWARD_PARTICIPATION) - {"distinguished"},
+    "settlement_reopening": frozenset({"authored", "rejected_position", "authorizing_steward"}),
+}
+
+
+def independence(actor, requirement, subjects, participation, parties=()):
+    """Reasons `actor` cannot independently satisfy `requirement` for `subjects`.
+
+    `parties` names other participants in the same act as (reason, actor) pairs.
+    """
+    reasons = {kind for ref, who, kind, _ in participation if who == actor and ref in subjects}
+    reasons.update(reason for reason, who in parties if who == actor)
+    return tuple(sorted(reasons & INDEPENDENCE[requirement]))
+
+
+def _key(p):
+    return (p["profile"], p["source"], p["rule"])
+
+
+def _ancestors(proposals, ref):
+    seen, parent = [], proposals[ref]["supersedes"]
+    while (parent and parent in proposals and parent != ref and parent not in seen
+           and _key(proposals[parent]) == _key(proposals[ref])):
+        seen.append(parent)
+        parent = proposals[parent]["supersedes"]
+    return seen
+
+
+def _lineage(proposals, participation, ref):
+    """Other proposals whose findings and participation apply to `ref`.
+
+    Applicability is the default. Only a recorded distinctness determination
+    separates two proposals, and never a revision from what it supersedes.
+    """
+    distinct = {frozenset((a, b)) for a, _, kind, b in participation if kind == "distinguished"}
+    mine = _ancestors(proposals, ref)
+    return {other for other, p in proposals.items()
+            if other != ref and _key(p) == _key(proposals[ref])
+            and (frozenset((ref, other)) not in distinct or other in mine
+                 or ref in _ancestors(proposals, other))} | set(mine)
+
+
+def _family(proposals, participation, ref):
+    return _lineage(proposals, participation, ref) | {ref}
+
+
+def _equivalents(proposals, ref):
+    """`ref` and every proposal restating the same value on the same rule key."""
+    p = proposals[ref]
+    return {other for other, q in proposals.items() if _key(q) == _key(p) and q["value"] == p["value"]}
+
+
+def _rendering_reasons(proposals, participation, governed, actor):
+    subjects = set()
+    for ref in governed:
+        subjects |= _family(proposals, participation, ref)
+    return independence(actor, "rendering_approval", subjects, participation)
+
+
+def _classification(scope, occurrence):
+    return next(kind for kind in ("included", "excluded", "unresolved")
+                if occurrence in getattr(scope, kind))
 
 
 class Ledger:
@@ -184,8 +302,12 @@ class Ledger:
         self._scope_heads = {}
         self._scope_authority = {}
         self._materiality_heads = {}
-        self._adjudicators = {}
-        self._adopted_authority = {}
+        self._adjudicated = set()  # records an independent adjudicator selected
+        self._participation = []  # append-only, never deduplicated away by later records
+        self._distinctness = {}
+        self._settlements = {}
+        self._reopenings = {}
+        self._review_cuts = {}  # participation recorded when each review was made
         self._review_heads = {}
         self._findings = {}
         self._partial_scopes = {}
@@ -224,6 +346,22 @@ class Ledger:
             raise Refusal("unknown_artifact")
         return self.artifacts[ref]
 
+    def _participate(self, ref, actor, kind, other=""):
+        entry = (ref, actor, kind, other)
+        if entry not in self._participation:
+            self._participation.append(entry)
+
+    def _payloads(self):
+        return {ref: asdict(p) for ref, p in self._proposals.items()}
+
+    def _lineage_of(self, ref):
+        return _lineage(self._payloads(), self._participation, ref)
+
+    def _independent(self, actor, requirement, ref, parties=()):
+        """Reasons for disqualification over the applicable lineage of `ref`."""
+        subjects = self._lineage_of(ref) | {ref}
+        return independence(actor, requirement, subjects, self._participation, parties)
+
     def register_artifact(self, artifact):
         if (artifact.profile, artifact.source) not in self.profile_sources:
             raise Refusal("unknown_profile")
@@ -251,6 +389,7 @@ class Ledger:
             raise Refusal("invalid_proposal")
         self._proposals[proposal.ref] = proposal
         self._states[proposal.ref] = "proposed"
+        self._participate(proposal.ref, proposal.author, "authored")
         self.events.append(("propose", proposal.ref, digest(proposal)))
 
     def dispose(self, ref, actor, state, reason):
@@ -264,7 +403,8 @@ class Ledger:
     def confirm_scope(self, ref, included, excluded, unresolved, reviewer, replaces=None):
         p = self._proposal(ref)
         self._grant(reviewer, "source_reviewer", p.profile, p.source)
-        if self._states[ref] not in ("proposed", "deferred"):
+        # Evidence on a rejected proposal stays reviewable; it is never adoptable.
+        if self._states[ref] not in ("proposed", "deferred", "rejected"):
             raise Refusal("not_proposed")
         parts = [tuple(sorted(x)) for x in (included, excluded, unresolved)]
         ids = [i for part in parts for i in part]
@@ -272,12 +412,14 @@ class Ledger:
             raise Refusal("incomplete_or_overlapping_scope")
         scope = Scope(ref, p.profile, p.source, *parts, reviewer, digest(p), self.source_digest, replaces)
         before = self._scope_heads.get(ref, ())
-        result = self._record_confirmation(self._scopes, self._scope_heads, ref, scope, replaces)
+        result = self._record_confirmation(self._scopes, self._scope_heads, ref, scope, replaces,
+                                           lambda: self._check_settled(ref, scope))
         if before != self._scope_heads[ref]:
             self._scope_authority[ref] = digest((self._scope_authority.get(ref), self._scope_heads[ref], result))
+        self._participate(ref, reviewer, "scoped")
         return result
 
-    def _record_confirmation(self, records, heads, subject, record, replaces):
+    def _record_confirmation(self, records, heads, subject, record, replaces, gate=None):
         ref = digest(record)
         current = heads.get(subject, ())
         if ref in records and ref not in current:
@@ -289,31 +431,119 @@ class Ledger:
         else:
             # Distinct confirmations are competing claims until explicitly adjudicated.
             next_heads = tuple(sorted(set(current) | {ref}))
+        if gate:
+            gate()
         records[ref] = record
         heads[subject] = next_heads
         self.events.append(("confirm", subject, ref, replaces, next_heads))
         return ref
 
-    def _adjudicate(self, records, heads, subject, selected, expected, reviewer, reason):
+    def _adjudicable(self, heads, subject, selected, expected, reviewer, reason, proposal):
         current = heads.get(subject, ())
         if len(current) < 2 or tuple(sorted(expected)) != current or selected not in current:
             raise Refusal("stale_or_invalid_conflict")
-        if not reason.strip() or reviewer in {records[r].reviewer for r in current}:
+        if not reason.strip() or self._independent(reviewer, "adjudication", proposal):
             raise Refusal("independent_adjudication_required")
+        return current
+
+    def _adjudicate(self, heads, subject, selected, current, reviewer, reason, proposal):
         heads[subject] = (selected,)
-        kind = "scope" if heads is self._scope_heads else "materiality"
-        self._adjudicators[(kind, subject)] = reviewer
+        self._participate(proposal, reviewer, "adjudicated")
+        self._adjudicated.add(selected)
         self.events.append(("adjudicate", subject, current, selected, reviewer, reason))
         return selected
 
     def adjudicate_scope(self, ref, selected, expected, reviewer, reason):
         p = self._proposal(ref)
         self._grant(reviewer, "source_reviewer", p.profile, p.source)
-        if self._states[ref] not in ("proposed", "deferred"):
+        if self._states[ref] not in ("proposed", "deferred", "rejected"):
             raise Refusal("not_proposed")
-        result = self._adjudicate(self._scopes, self._scope_heads, ref, selected, expected, reviewer, reason)
+        current = self._adjudicable(self._scope_heads, ref, selected, expected, reviewer, reason, ref)
+        chosen = self._scopes[selected]
+        self._check_settled(ref, chosen)
+        contested = tuple(
+            (o, _classification(chosen, o)) for o in self.universes[p.source]
+            if len({_classification(self._scopes[r], o) for r in current}) > 1)
+        settlement = Settlement(ref, current, selected, reviewer,
+                                tuple(sorted({self._scopes[r].reviewer for r in current})),
+                                reason, contested, len(self._settlements))
+        self._settlements[digest(settlement)] = settlement
+        result = self._adjudicate(self._scope_heads, ref, selected, current, reviewer, reason, ref)
         self._scope_authority[ref] = digest((self._scope_authority[ref], selected, reviewer, reason))
         return result
+
+    def _reopened(self, settlement_id):
+        return any(r.settlement == settlement_id for r in self._reopenings.values())
+
+    def _applicable_settlements(self, ref):
+        family = self._lineage_of(ref) | {ref}
+        return sorted((s.sequence, sid, s) for sid, s in self._settlements.items() if s.proposal in family)
+
+    def _check_settled(self, ref, scope):
+        for _, sid, settlement in self._applicable_settlements(ref):
+            if not self._reopened(sid) and any(
+                    _classification(scope, o) != chosen for o, chosen in settlement.contested):
+                raise Refusal("settled_scope_conflict")
+
+    def scope_settlements(self, ref):
+        """Settlements binding `ref` through its lineage, including reopened ones."""
+        self._proposal(ref)
+        return [{"id": sid, "proposal": s.proposal, "adjudicator": s.adjudicator,
+                 "selected": s.selected, "competing": list(s.competing),
+                 "contested": [list(c) for c in s.contested], "live": not self._reopened(sid)}
+                for _, sid, s in self._applicable_settlements(ref)]
+
+    def reopen_scope_settlement(self, settlement, steward, reviewer, reason):
+        """Authorized reconsideration: lift one lock and, if still open, restore the conflict."""
+        record = self._settlements.get(settlement)
+        if record is None:
+            raise Refusal("unknown_settlement")
+        ref = record.proposal
+        p = self._proposal(ref)
+        self._grant(steward, "steward", p.profile, p.source)
+        self._grant(reviewer, "source_reviewer", p.profile, p.source)
+        if self._reopened(settlement) or not reason.strip():
+            raise Refusal("invalid_reopening")
+        # A position is rejected when it classified a contested occurrence differently.
+        losers = [("rejected_position", self._scopes[r].reviewer) for r in record.competing
+                  if any(_classification(self._scopes[r], o) != chosen for o, chosen in record.contested)]
+        if self._independent(reviewer, "settlement_reopening", ref,
+                             (*losers, ("authorizing_steward", steward))):
+            raise Refusal("independent_reconsideration_required")
+        reopening = Reopening(settlement, steward, reviewer, reason)
+        self._reopenings[digest(reopening)] = reopening
+        self._adjudicated.discard(record.selected)
+        if self._states[ref] in ("proposed", "deferred", "rejected"):
+            restored = (set(record.competing) - {record.selected}) | set(self._scope_heads[ref])
+            self._scope_heads[ref] = tuple(sorted(restored))
+        self._scope_authority[ref] = digest(
+            (self._scope_authority[ref], settlement, steward, reviewer, reason))
+        self._participate(ref, steward, "reopen_authorized")
+        self._participate(ref, reviewer, "reopen_reviewed")
+        self.events.append(("reopen", settlement, steward, reviewer, reason))
+
+    def determine_distinct(self, ref, prior, reviewer, reason):
+        """Record that two proposals on one rule key are materially different."""
+        p, q = self._proposal(ref), self._proposal(prior)
+        self._grant(reviewer, "source_reviewer", p.profile, p.source)
+        payloads = self._payloads()
+        if (ref == prior or _key(payloads[ref]) != _key(payloads[prior]) or p.value == q.value
+                or prior in _ancestors(payloads, ref) or ref in _ancestors(payloads, prior)
+                or not reason.strip()):
+            raise Refusal("invalid_distinctness")
+        if any({d.ref, d.prior} == {ref, prior} for d in self._distinctness.values()):
+            raise Refusal("duplicate_distinctness")
+        # Separation works both ways, so independence is required from both sides.
+        subjects = _equivalents(payloads, ref) | _equivalents(payloads, prior)
+        if independence(reviewer, "distinctness", subjects, self._participation):
+            raise Refusal("independent_distinctness_required")
+        record = Distinctness(ref, prior, reviewer, reason)
+        record_id = digest(record)
+        self._distinctness[record_id] = record
+        self._participate(ref, reviewer, "distinguished", prior)
+        self._participate(prior, reviewer, "distinguished", ref)
+        self.events.append(("distinct", record_id, ref, prior, reviewer))
+        return record_id
 
     def _effective(self, heads, subject, selected, kind):
         current = heads.get(subject, ())
@@ -392,6 +622,8 @@ class Ledger:
         self._effective(self._scope_heads, ref, scope_id, "scope")
         if s.unresolved:
             raise Refusal("unresolved_scope")
+        self._check_settled(ref, s)
+        lineage = self._lineage_of(ref)
         base = self._snapshots[self.head]
         active = dict(base.active)
         if p.supersedes:
@@ -405,6 +637,16 @@ class Ledger:
         active[ref] = scope_id
         after = Snapshot(tuple(sorted(active.items())), base.source_digest, base.blockers, self.head)
         delta, per_occurrence = [], {}
+        # An author-set escalation survives re-proposal like any other. It binds
+        # unless the member's current scope excludes the occurrence.
+        flagged = [r for r in lineage if self._proposals[r].material
+                   and self._states[r] in ("proposed", "deferred", "rejected")]
+
+        def material(o):
+            return p.material or any(
+                not self._scope_heads.get(r)
+                or any(o not in self._scopes[h].excluded for h in self._scope_heads[r])
+                for r in flagged)
         for o in self.universes[p.source]:
             old_refs = self._resolve(base, p.profile, p.source, o, ignore_blockers=True)
             new_refs = self._resolve(after, p.profile, p.source, o, ignore_blockers=True)
@@ -413,7 +655,7 @@ class Ledger:
             delta.append((o, old_refs, new_refs))
             old_rules = {self._proposal(r).rule: self._proposal(r).value for r in old_refs}
             new_rules = {self._proposal(r).rule: self._proposal(r).value for r in new_refs}
-            if p.material or old_rules.keys() != new_rules.keys():
+            if material(o) or old_rules.keys() != new_rules.keys():
                 per_occurrence[o] = FULL
             elif old_rules != new_rules:
                 per_occurrence[o] = TARGETED
@@ -429,11 +671,34 @@ class Ledger:
                 affected[a.id] = max(per_occurrence[o] for o in changed)
         if covered != set(per_occurrence):
             raise Refusal("incomplete_artifact_index")
+        # What a lineage member leaves open cannot be decided around it.
+        decided = set(s.included) | set(per_occurrence)
+        for member in lineage:
+            if self._states[member] in ("proposed", "deferred", "rejected") and any(
+                    decided.intersection(self._scopes[head].unresolved)
+                    for head in self._scope_heads.get(member, ())):
+                raise Refusal("unresolved_lineage_scope")
+        distinctness = tuple(sorted(i for i, d in self._distinctness.items() if ref in (d.ref, d.prior)))
+
+        def siblings(plan_judgments, owner):
+            return tuple(j for j in plan_judgments
+                         if self._plans[self._materiality[j].plan].proposal != owner)
+
+        # Judgments on unadopted lineage members bind this plan; adopted members'
+        # judgments were consumed by their own transition.
+        lineage_judgments = tuple(
+            j for j, judgment in sorted(self._materiality.items())
+            if (member := self._plans[judgment.plan].proposal) in lineage
+            and self._states[member] in ("proposed", "deferred", "rejected")
+            and any(a in affected for a, _ in judgment.tiers))
         inherited = []
-        context = (self.head, self.index, self._scope_authority[ref])
+        context = (self.head, self.index, self._scope_authority[ref], distinctness, lineage_judgments)
         for judgment_id, judgment in sorted(self._materiality.items()):
             previous = self._plans[judgment.plan]
-            if previous.proposal != ref or (previous.base, previous.index, previous.scope_authority) == context:
+            if judgment_id not in lineage_judgments and (
+                    previous.proposal != ref
+                    or (previous.base, previous.index, previous.scope_authority, previous.distinctness,
+                        siblings(previous.inherited_materiality, ref)) == context):
                 continue
             applicable = {a: t for a, t in judgment.tiers if a in affected}
             if applicable:
@@ -442,7 +707,7 @@ class Ledger:
                     affected[a] = max(affected[a], tier)
         plan = Impact(self.head, self.index, ref, scope_id, after, digest(p), self._scope_authority[ref],
                       tuple(inherited), tuple((a, self._review_heads.get(a)) for a in sorted(affected)),
-                      tuple(delta), tuple(sorted(affected.items())))
+                      tuple(delta), tuple(sorted(affected.items())), distinctness)
         if record:
             self._plans[digest(plan)] = plan
         return plan
@@ -468,6 +733,7 @@ class Ledger:
             "proposal": plan.proposal, "proposal_digest": plan.proposal_digest,
             "scope": plan.scope, "source": p.source, "profile": p.profile,
             "inherited_materiality": list(plan.inherited_materiality),
+            "distinctness": [{"id": i, **asdict(self._distinctness[i])} for i in plan.distinctness],
             "included_occurrences": list(scope.included), "excluded_occurrences": list(scope.excluded),
             "unresolved_occurrences": list(scope.unresolved),
             "affected_occurrences": [o for o, _, _ in plan.delta],
@@ -504,15 +770,17 @@ class Ledger:
             previous = dict(self._materiality[replaces].tiers)
             if any(confirmed.get(a, 0) < t for a, t in previous.items()):
                 raise Refusal("invalid_tier_downgrade_or_coverage")
-        return self._record_confirmation(self._materiality, self._materiality_heads,
-                                         plan_id, judgment, replaces)
+        result = self._record_confirmation(self._materiality, self._materiality_heads,
+                                           plan_id, judgment, replaces)
+        self._participate(p.ref, reviewer, "assessed")
+        return result
 
     def adjudicate_materiality(self, plan_id, selected, expected, reviewer, reason):
         if plan_id not in self._plans or selected not in self._materiality:
             raise Refusal("unknown_plan_or_judgment")
         p = self._proposal(self._plans[plan_id].proposal)
         self._grant(reviewer, "source_reviewer", p.profile, p.source)
-        if self._states[p.ref] not in ("proposed", "deferred"):
+        if self._states[p.ref] not in ("proposed", "deferred", "rejected"):
             raise Refusal("not_proposed")
         # Adjudicate an exact historical conflict even when its plan is stale;
         # this resolves evidence, never authorizes adoption of that old plan.
@@ -520,8 +788,10 @@ class Ledger:
         if any(tiers.get(a, 0) < t for r in self._materiality_heads.get(plan_id, ())
                for a, t in self._materiality[r].tiers):
             raise Refusal("invalid_tier_downgrade_or_coverage")
-        return self._adjudicate(self._materiality, self._materiality_heads, plan_id,
-                                selected, expected, reviewer, reason)
+        current = self._adjudicable(self._materiality_heads, plan_id, selected, expected,
+                                    reviewer, reason, p.ref)
+        return self._adjudicate(self._materiality_heads, plan_id, selected, current,
+                                reviewer, reason, p.ref)
 
     def adopt(self, plan_id, materiality_id, steward, expected, inquiry=None):
         self._check_head(expected)
@@ -533,11 +803,15 @@ class Ledger:
         self._grant(steward, "steward", p.profile, p.source)
         self._effective(self._scope_heads, p.ref, plan.scope, "scope")
         self._effective(self._materiality_heads, plan_id, materiality_id, "materiality")
-        source_authorities = {m.reviewer, self._scopes[plan.scope].reviewer,
-                              self._adjudicators.get(("scope", p.ref)),
-                              self._adjudicators.get(("materiality", plan_id))}
-        if steward in source_authorities:
+        if self._independent(steward, "adoption", p.ref):
             raise Refusal("independent_materiality_required")
+        # The judgments counted here must not be an author's own, unless an
+        # independent adjudicator selected that exact record.
+        counted = [judgment.reviewer for record_id, judgment in
+                   ((plan.scope, self._scopes[plan.scope]), (materiality_id, m))
+                   if record_id not in self._adjudicated]
+        if any(self._independent(who, "source_confirmation", p.ref) for who in counted):
+            raise Refusal("independent_source_confirmation_required")
         self._require_current_plan(plan, plan_id)
         # Replanning must not allow an unresolved prior materiality conflict
         # on the same proposal to disappear. Historical conflicts can be
@@ -545,6 +819,19 @@ class Ledger:
         if any(len(heads) > 1 for previous_id, heads in self._materiality_heads.items()
                if self._plans[previous_id].proposal == p.ref):
             raise Refusal("conflicting_prior_materiality")
+        lineage = self._lineage_of(p.ref)
+        open_members = {r for r in lineage if self._states[r] in ("proposed", "deferred", "rejected")}
+        affected = {a for a, _ in plan.affected}
+        if any(len(heads) > 1 and self._plans[previous_id].proposal in open_members
+               and any(a in affected for r in heads for a, _ in self._materiality[r].tiers)
+               for previous_id, heads in self._materiality_heads.items()):
+            raise Refusal("conflicting_prior_materiality")
+        changed = {o for o, _, _ in plan.delta}
+        for member in open_members:
+            heads = self._scope_heads.get(member, ())
+            if len(heads) > 1 and any(
+                    len({_classification(self._scopes[h], o) for h in heads}) > 1 for o in changed):
+                raise Refusal("conflicting_prior_scope")
         q = self._questions.get(inquiry) if inquiry else None
         if p.supersedes and (q is None or q.target != p.supersedes or q.state != "accepted"):
             raise Refusal("accepted_reconsideration_required")
@@ -554,7 +841,7 @@ class Ledger:
         self.head = self._save_snapshot(replace(plan.successor, disposition=(
             "adopt", plan_id, materiality_id, steward, inquiry or "")))
         self._states[p.ref] = "adopted"
-        self._adopted_authority[p.ref] = tuple(sorted(x for x in source_authorities if x))
+        self._participate(p.ref, steward, "adopted")
         if p.supersedes:
             self._states[p.supersedes] = "superseded"
             self._questions[inquiry] = Question(q.id, q.target, q.actor, q.reason, "superseded")
@@ -603,12 +890,25 @@ class Ledger:
             if decision == "retained" or not self._withdrawn_with_block(q.target):
                 raise Refusal("inactive_target")
         if decision == "retained":
-            if any(self._findings[f].target == q.target for f in self._snapshots[self.head].blockers):
+            # A predecessor's finding still fences the successor's occurrences.
+            snap = self._snapshots[self.head]
+            governed = set(self._scopes[dict(snap.active)[q.target]].included)
+            family = self._lineage_of(q.target)
+            if any(self._findings[f].target == q.target
+                   or (self._findings[f].target in family
+                       and governed.intersection(self._findings[f].occurrences))
+                   for f in snap.blockers):
                 raise Refusal("unresolved_blocking_finding")
             self._grant(source_reviewer, "source_reviewer", p.profile, p.source)
-            if source_reviewer == actor:
+            if self._independent(source_reviewer, "retention_review", q.target,
+                                 (("disposing_steward", actor),)):
                 raise Refusal("independent_retention_review_required")
+            if self._independent(actor, "retention_disposition", q.target):
+                raise Refusal("independent_retention_disposition_required")
         self._questions[question_id] = Question(q.id, q.target, q.actor, q.reason, decision)
+        if decision == "retained":
+            self._participate(q.target, actor, "retained")
+            self._participate(q.target, source_reviewer, "retention_reviewed")
         self.events.append((decision, question_id, actor, reason, source_reviewer))
 
     def report_block(self, ref, occurrences, reviewer, reason, expected):
@@ -626,6 +926,7 @@ class Ledger:
         if finding_id in snap.blockers:
             raise Refusal("duplicate_blocking_finding")
         self._findings[finding_id] = finding
+        self._participate(ref, reviewer, "reported")
         self._advance_block_state(replace(snap, blockers=tuple(sorted((*snap.blockers, finding_id)))),
                                   "block", finding_id, reviewer)
         return finding_id
@@ -646,8 +947,11 @@ class Ledger:
         f = self._findings[finding_id]
         self._grant(steward, "steward", f.profile, f.source)
         self._grant(reviewer, "source_reviewer", f.profile, f.source)
-        if reviewer in (steward, f.reviewer):
+        if self._independent(reviewer, "block_review", f.target,
+                             (("reporter", f.reviewer), ("disposing_steward", steward))):
             raise Refusal("independent_block_review_required")
+        if self._independent(steward, "block_disposition", f.target):
+            raise Refusal("independent_block_disposition_required")
         if disposition == "withdrawn":
             # Tombstone remains blocking. Withdrawal removes the whole policy,
             # so require a full-scope finding in this bounded fixture.
@@ -663,14 +967,18 @@ class Ledger:
             if disposition == "retained" and f.target not in active:
                 raise Refusal("inactive_target")
             if disposition == "resolved_by_successor":
-                matches = [r for r in active if self._proposal(r).supersedes == f.target]
+                # Any later revision in the chain is a successor, not only the next.
+                payloads = self._payloads()
+                matches = [r for r in active if f.target in _ancestors(payloads, r)]
                 if not matches:
                     raise Refusal("missing_successor")
-                if not set(f.occurrences) <= set(self._scopes[active[matches[0]]].included):
+                if not any(set(f.occurrences) <= set(self._scopes[active[r]].included) for r in matches):
                     raise Refusal("successor_does_not_cover_block")
             successor = replace(snap, blockers=tuple(x for x in snap.blockers if x != finding_id))
         else:
             raise Refusal("invalid_block_disposition")
+        self._participate(f.target, steward, "block_disposed")
+        self._participate(f.target, reviewer, "block_reviewed")
         self._advance_block_state(successor, disposition, finding_id, steward, reviewer, reason)
         self.events.append(("block_disposition", finding_id, disposition, steward, reviewer, reason))
 
@@ -723,14 +1031,11 @@ class Ledger:
         if prior != selected:
             raise Refusal("stale_or_missing_selected_review")
         minimum, transitions = self._minimum(a, old)
-        if disposition == "approved":
-            refs = {r for o in a.occurrences for r in self._resolve(
-                self._snapshots[self.head], a.profile, a.source, o)}
-            authorities = {who for ref in refs for who in self._adopted_authority[ref]}
-            authorities.update(who for _, plan, _ in transitions if plan
-                               for who in self._adopted_authority[self._plans[plan].proposal])
-            if reviewer in authorities:
-                raise Refusal("independent_rendering_review_required")
+        # Anyone qualified may reject, defer or request changes; only approval
+        # has to be independent, and an earlier rejection does not change who is.
+        if disposition == "approved" and _rendering_reasons(
+                self._payloads(), self._participation, self._governed(self.head, a), reviewer):
+            raise Refusal("independent_rendering_review_required")
         if tier < FULL:
             if not old or old.disposition != "approved" or not transitions:
                 raise Refusal("missing_valid_predecessor_review")
@@ -742,9 +1047,44 @@ class Ledger:
                         disposition, reason, transitions)
         ref = digest(review)
         self._reviews[ref] = review
+        self._review_cuts[ref] = len(self._participation)
         self._review_heads[a.id] = ref
         self.events.append(("qualify", a.id, ref, reviewer, tier, disposition))
         return ref
+
+    def _governed(self, head, artifact):
+        """Every decision that has governed the artifact's occurrences up to `head`."""
+        refs, occurrences = set(), set(artifact.occurrences)
+        while head is not None:
+            snap = self._snapshots[head]
+            for ref, scope_id in snap.active:
+                p = self._proposals[ref]
+                if ((p.profile, p.source) == (artifact.profile, artifact.source)
+                        and occurrences.intersection(self._scopes[scope_id].included)):
+                    refs.add(ref)
+            head = snap.predecessor
+        return tuple(sorted(refs))
+
+    def _independence_evidence(self, review_ids):
+        """Frozen proof input for every counted review and the ones it relies on.
+
+        Participation is read as of each review, so later acts are not retroactive.
+        A review with no recorded position is judged against everything known.
+        """
+        reviews, cuts, governed = {}, {}, {}
+        for ref in review_ids:
+            while ref is not None and ref not in reviews:
+                review = self._reviews.get(ref)
+                if not review or review.disposition != "approved":
+                    raise Refusal("invalid_release_review")
+                reviews[ref] = asdict(review)
+                cuts[ref] = self._review_cuts.get(ref, len(self._participation))
+                governed[ref] = self._governed(review.snapshot, self._artifact(review.artifact))
+                ref = review.prior if review.tier < FULL else None
+        log = self._participation[:max(cuts.values())]
+        payloads = self._payloads()
+        return {"log": log, "cuts": cuts, "governed": governed, "reviews": reviews,
+                "proposals": {r: payloads[r] for r, _, kind, _ in log if kind == "authored"}}
 
     def _selection(self, profile, source, declared):
         selected = tuple(sorted(declared))
@@ -804,9 +1144,12 @@ class Ledger:
                 raise Refusal("stale_rendering_binding")
             if self._review_heads.get(artifact) != ref or review.disposition != "approved":
                 raise Refusal("non_effective_rendering_review")
+        # Checked again here: release never relies on qualify having checked.
+        evidence = self._independence_evidence(approvals[x] for x in selected)
+        _check_independence(evidence, [approvals[x] for x in selected], "independent_rendering_review_required")
         manifest = Manifest(self.head, profile, source, selected, tuple(approvals[x] for x in selected),
                             partial_reason, tuple(digest(self._artifact(x)) for x in selected),
-                            custodian, partial_scope)
+                            custodian, partial_scope, digest(evidence))
         ref = digest(manifest)
         # Frozen bundle is captured at authorization; replay never consults live heads.
         snapshot = self._snapshots[self.head]
@@ -817,7 +1160,8 @@ class Ledger:
                   "findings": {fid: asdict(self._findings[fid]) for fid in snapshot.blockers},
                   "artifacts": {a: asdict(self._artifact(a)) for a in selected},
                   "reviews": {rid: asdict(self._reviews[rid]) for rid in manifest.reviews},
-                  "partial": asdict(self._partial_scopes[partial_scope]) if partial_scope else None}
+                  "partial": asdict(self._partial_scopes[partial_scope]) if partial_scope else None,
+                  "independence": evidence}
         frozen = encoded(bundle)
         replay_frozen(frozen, ref)  # Validate before recording authorization.
         self._manifests[ref] = manifest
@@ -834,6 +1178,20 @@ class Ledger:
         return replay_frozen(self.export_release(manifest_id), manifest_id)
 
 
+def _check_independence(evidence, review_ids, code):
+    """Refuse if any counted review, or a predecessor it relies on, was not independent."""
+    for ref in review_ids:
+        while ref is not None:
+            review = evidence["reviews"][ref]
+            if digest(review) != ref or review["disposition"] != "approved":
+                raise Refusal(code)
+            log = evidence["log"][:evidence["cuts"][ref]]
+            proposals = {r: evidence["proposals"][r] for r, _, kind, _ in log if kind == "authored"}
+            if _rendering_reasons(proposals, log, evidence["governed"][ref], review["reviewer"]):
+                raise Refusal(code)
+            ref = review["prior"] if review["tier"] < FULL else None
+
+
 def replay_frozen(payload, expected_manifest):
     """Verify a frozen manifest and dependencies without a live ledger.
 
@@ -845,6 +1203,9 @@ def replay_frozen(payload, expected_manifest):
         if digest(m) != expected_manifest or digest(b["snapshot"]) != m["snapshot"]:
             raise Refusal("invalid_historical_manifest")
         snap = b["snapshot"]
+        if "independence" not in b or digest(b["independence"]) != m["independence"]:
+            raise Refusal("invalid_historical_independence")
+        _check_independence(b["independence"], m["reviews"], "non_independent_historical_review")
         if digest(b["source_universes"]) != snap["source_digest"]:
             raise Refusal("invalid_historical_source")
         if m["profile"] not in b["profiles"] or m["source"] not in b["source_universes"]:

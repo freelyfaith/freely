@@ -128,6 +128,29 @@ func call(l *decisions.Ledger, op string, raw json.RawMessage) (func() (any, err
 		return func() (any, error) {
 			return l.AdjudicateScope(a.Ref, a.Selected, a.Expected, a.Reviewer, a.Reason)
 		}, decode(raw, &a)
+	case "determine_distinct":
+		var a struct {
+			Ref      string `json:"ref"`
+			Prior    string `json:"prior"`
+			Reviewer string `json:"reviewer"`
+			Reason   string `json:"reason"`
+		}
+		return func() (any, error) { return l.DetermineDistinct(a.Ref, a.Prior, a.Reviewer, a.Reason) }, decode(raw, &a)
+	case "reopen_scope_settlement":
+		var a struct {
+			Settlement string `json:"settlement"`
+			Steward    string `json:"steward"`
+			Reviewer   string `json:"reviewer"`
+			Reason     string `json:"reason"`
+		}
+		return func() (any, error) {
+			return nil, l.ReopenScopeSettlement(a.Settlement, a.Steward, a.Reviewer, a.Reason)
+		}, decode(raw, &a)
+	case "scope_settlements":
+		var a struct {
+			Ref string `json:"ref"`
+		}
+		return func() (any, error) { return l.ScopeSettlements(a.Ref) }, decode(raw, &a)
 	case "resolve":
 		var a struct {
 			Snapshot   string  `json:"snapshot"`

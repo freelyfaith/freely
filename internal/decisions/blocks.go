@@ -46,6 +46,7 @@ func (l *Ledger) ReportBlock(ref string, occurrences []string, reviewer, reason,
 		return "", err
 	}
 	l.findings[id] = finding
+	l.participate(Participation{ref, reviewer, reported, ""})
 	l.advance(head, next)
 	return id, nil
 }
@@ -69,8 +70,12 @@ func (l *Ledger) ResolveBlock(findingID, steward, reviewer, reason, expected, di
 	if err := l.grant(reviewer, "source_reviewer", f.Profile, f.Source, true); err != nil {
 		return err
 	}
-	if reviewer == steward || reviewer == f.Reviewer {
+	if l.disqualified(reviewer, "block_review", l.family(f.Target),
+		party{reporter, f.Reviewer}, party{disposingSteward, steward}) {
 		return refuse("independent_block_review_required")
+	}
+	if l.disqualified(steward, "block_disposition", l.family(f.Target)) {
+		return refuse("independent_block_disposition_required")
 	}
 	active := activeScopes(snap)
 	scopeID, governing := active[f.Target]
@@ -86,17 +91,21 @@ func (l *Ledger) ResolveBlock(findingID, steward, reviewer, reason, expected, di
 			return refuse("inactive_target")
 		}
 		if disposition == "resolved_by_successor" {
-			// Adoption marks its target superseded, so there is at most one.
-			i := slices.IndexFunc(snap.Active, func(b [2]string) bool {
-				return value(l.proposals[b[0]].Supersedes) == f.Target
-			})
-			if i < 0 {
+			// Any later revision in the chain is a successor, not only the next.
+			found, covered := false, false
+			for _, b := range snap.Active {
+				if !slices.Contains(l.ancestors(b[0]), f.Target) {
+					continue
+				}
+				found = true
+				covered = covered || !slices.ContainsFunc(f.Occurrences,
+					func(o string) bool { return !slices.Contains(l.scopes[b[1]].Included, o) })
+			}
+			if !found {
 				return refuse("missing_successor")
 			}
-			for _, o := range f.Occurrences {
-				if !slices.Contains(l.scopes[snap.Active[i][1]].Included, o) {
-					return refuse("successor_does_not_cover_block")
-				}
+			if !covered {
+				return refuse("successor_does_not_cover_block")
 			}
 		}
 		next.Blockers = slices.DeleteFunc(next.Blockers, func(b string) bool { return b == findingID })
@@ -110,6 +119,8 @@ func (l *Ledger) ResolveBlock(findingID, steward, reviewer, reason, expected, di
 	if disposition == "withdrawn" {
 		l.states[f.Target] = "withdrawn"
 	}
+	l.participate(Participation{f.Target, steward, blockDisposed, ""})
+	l.participate(Participation{f.Target, reviewer, blockReviewed, ""})
 	l.advance(head, next)
 	return nil
 }

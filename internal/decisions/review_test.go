@@ -148,10 +148,11 @@ func TestWithdrawalLeavesABlockingTombstone(t *testing.T) {
 		return l.ResolveBlock(f, "steward", "r2", "r", l.head, "resolved_by_successor")
 	})
 	succeed(t, l, "D@3", "B", "D@2", "a", "b")
-	// D@3 supersedes D@2, not the withdrawn D@1: the reference finds no successor.
-	refused(t, l, "missing_successor", func() error {
-		return l.ResolveBlock(f, "steward", "r2", "r", l.head, "resolved_by_successor")
-	})
+	// A later revision in the chain is still a successor of the blocked D@1.
+	ok(t, l.ResolveBlock(f, "steward", "r2", "r", l.head, "resolved_by_successor"))
+	if got := must(l.ResolveCurrent(l.head, "P", "S", "a", "")); !reflect.DeepEqual(got, []string{"D@3"}) {
+		t.Fatal(got)
+	}
 }
 
 func TestSuccessorResolvesAWithdrawnBlock(t *testing.T) {

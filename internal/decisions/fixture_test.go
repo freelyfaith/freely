@@ -28,7 +28,7 @@ func small(t *testing.T) Fixture {
 		Head:           mustDigest(t, snap), Snapshot: snap,
 		Proposals: map[string]Proposal{p.Ref: p}, States: map[string]string{p.Ref: "adopted"},
 		Scopes: map[string]Scope{scope: s}, ScopeHeads: map[string][]string{p.Ref: {scope}},
-		PriorMateriality: []string{p.Ref}, Findings: map[string]Finding{},
+		PriorMateriality: []string{p.Ref}, Settled: []string{}, Findings: map[string]Finding{},
 		Artifacts: []Artifact{{"P:a", "P", "S", []string{"a"}}, {"P:b", "P", "S", []string{"b"}}, {"Q:a", "Q", "S", []string{"a"}}},
 	}
 }

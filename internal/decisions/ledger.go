@@ -44,9 +44,12 @@ type Ledger struct {
 	plans            map[string]Plan
 	materiality      map[string]Materiality
 	materialityHeads map[string][]string
-	scopeAdjudicator map[string]string // by proposal ref
-	planAdjudicator  map[string]string // by plan ID
-	adoptedAuthority map[string][]string
+	adjudicated      map[string]bool // records an independent adjudicator selected
+	participation    []Participation // append-only
+	distinctness     map[string]Distinctness
+	settlements      map[string]Settlement
+	reopenings       map[string]Reopening
+	reviewCuts       map[string]int    // participation recorded when each review was made
 	reviewHeads      map[string]string // selected review by artifact
 	reviews          map[string]Review
 	findings         map[string]Finding
@@ -69,8 +72,9 @@ func NewLedger(universes map[string][]string, grants []Grant, artifacts []Artifa
 		artifacts: map[string]Artifact{}, proposals: map[string]Proposal{}, states: map[string]string{},
 		scopes: map[string]Scope{}, scopeHeads: map[string][]string{}, scopeAuthority: map[string]string{},
 		snapshots: map[string]Snapshot{}, plans: map[string]Plan{}, materiality: map[string]Materiality{},
-		materialityHeads: map[string][]string{}, scopeAdjudicator: map[string]string{},
-		planAdjudicator: map[string]string{}, adoptedAuthority: map[string][]string{},
+		materialityHeads: map[string][]string{}, adjudicated: map[string]bool{}, participation: []Participation{},
+		distinctness: map[string]Distinctness{}, settlements: map[string]Settlement{},
+		reopenings: map[string]Reopening{}, reviewCuts: map[string]int{},
 		reviewHeads: map[string]string{}, reviews: map[string]Review{}, findings: map[string]Finding{}, transitions: map[string]transition{},
 		questions: map[string]Question{}, observations: map[string][]Observation{}, observationIDs: map[string]bool{},
 	}
@@ -177,6 +181,10 @@ func (l *Ledger) proposal(ref string) (Proposal, error) {
 func (l *Ledger) pending(ref string) bool {
 	return l.states[ref] == "proposed" || l.states[ref] == "deferred"
 }
+
+// open reports a proposal that has not taken effect. Evidence on a rejected one
+// stays reviewable and binding, though it can never be adopted.
+func (l *Ledger) open(ref string) bool { return l.pending(ref) || l.states[ref] == "rejected" }
 
 func (l *Ledger) checkHead(expected string) error {
 	if expected != l.head {

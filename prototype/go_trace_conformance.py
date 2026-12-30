@@ -52,20 +52,17 @@ def materialized(value):
 
 def state(ledger):
     """Canonical observable state. Mirrored exactly by Go's Ledger.StateDigest."""
-    adjudicators = {"scope": {}, "materiality": {}}
-    for (kind, subject), reviewer in ledger._adjudicators.items():
-        adjudicators[kind][subject] = reviewer
     records = {name: sorted(getattr(ledger, "_" + name)) for name in (
         "proposals", "scopes", "plans", "materiality", "snapshots", "reviews",
-        "findings", "partial_scopes", "manifests")}
+        "findings", "partial_scopes", "manifests", "distinctness", "settlements", "reopenings")}
     return plain({
         "head": ledger.head, "index": ledger.index,
         "artifacts": sorted(ledger.artifacts), "records": records,
         "states": ledger._states, "scope_heads": ledger._scope_heads,
         "scope_authority": ledger._scope_authority,
         "materiality_heads": ledger._materiality_heads,
-        "review_heads": ledger._review_heads, "adjudicators": adjudicators,
-        "adopted_authority": ledger._adopted_authority,
+        "review_heads": ledger._review_heads, "adjudicated": ledger._adjudicated,
+        "participation": ledger._participation, "review_cuts": ledger._review_cuts,
         "transitions": ledger._transitions, "questions": ledger._questions,
         "observations": ledger._observations,
         "observation_ids": ledger._observation_ids,
@@ -225,6 +222,7 @@ def stale_head():
     _, plan, plan_id = planned(l, proposal("D@1"))
     m = l.confirm_materiality(plan_id, "source-reviewer")
     l.adopt(plan_id, m, "steward", old)
+    refuses("not_proposed", scope, l, "D@1")
     refuses("stale_governance", l.adopt, plan_id, m, "steward", old)
     refuses("stale_governance", l.preview_impact, "D@1", plan.scope, old)
     refuses("stale_governance", l.resolve_current, old, "P", SOURCE, "g1")
@@ -341,11 +339,10 @@ def overlapping_steward():
     low = l.confirm_materiality(plan, "source-reviewer-4")
     high = l.confirm_materiality(plan, "source-reviewer-2", {"P:g1": FULL})
     l.adjudicate_materiality(plan, high, [low, high], "source-reviewer-5", "synthetic")
-    for actor in ("source-reviewer", "source-reviewer-2", "source-reviewer-3", "source-reviewer-5"):
+    # source-reviewer-4 authored only the judgment that lost adjudication.
+    for actor in reviewers + ("source-reviewer-5",):
         refuses("independent_materiality_required", l.adopt, plan, high, actor, l.head)
-    # Reference behaviour: the author of the judgment that lost adjudication is
-    # not among the adopting plan's source authorities.
-    l.adopt(plan, high, "source-reviewer-4", l.head)
+    l.adopt(plan, high, "steward", l.head)
 
 
 def contested_after_plan():
@@ -425,41 +422,86 @@ def replan_with_unresolved_conflict():
 
 
 def renamed_proposal_after_escalation():
-    l = world()
+    l = world((grant("source-reviewer-4", "source_reviewer"),))
     _, _, plan = planned(l, proposal("D@1"))
-    l.confirm_materiality(plan, "source-reviewer", {"P:g1": FULL})
-    l.confirm_materiality(plan, "source-reviewer-2")
-    # Reference behaviour: inheritance and prior conflicts are keyed by proposal
-    # ref, so identical content under a new ref starts without either.
+    high = l.confirm_materiality(plan, "source-reviewer", {"P:g1": FULL})
+    low = l.confirm_materiality(plan, "source-reviewer-2")
     _, again, renamed = planned(l, proposal("D@1-renamed"))
-    assert not again.inherited_materiality
-    l.adopt(renamed, l.confirm_materiality(renamed, "source-reviewer"), "steward", l.head)
+    assert dict(again.affected) == {"P:g1": FULL} and set(again.inherited_materiality) == {high, low}
+    m = l.confirm_materiality(renamed, "source-reviewer-3")
+    refuses("conflicting_prior_materiality", l.adopt, renamed, m, "steward", l.head)
+    l.dispose("D@1", "steward", "rejected", "synthetic")
+    refuses("conflicting_prior_materiality", l.adopt, renamed, m, "steward", l.head)
+    l.adjudicate_materiality(plan, high, [low, high], "source-reviewer-4", "synthetic")
+    l.adopt(renamed, m, "steward", l.head)
 
 
 def overwritten_adjudication():
-    l = world()
+    l = world((grant("source-reviewer-4", "source_reviewer"), grant("source-reviewer-5", "source_reviewer")))
     l.propose(proposal("D@1"))
     a = scope(l, "D@1")
     b = scope(l, "D@1", IDS, "source-reviewer-2")
     l.adjudicate_scope("D@1", a, [a, b], "source-reviewer-3", "synthetic")
-    # Reference behaviour: the selected confirmation's author may replace it alone,
-    # here with the partition the independent adjudicator did not select.
-    wider = scope(l, "D@1", IDS, replaces=a)
-    plan = digest(l.preview_impact("D@1", wider, l.head))
-    l.adopt(plan, l.confirm_materiality(plan, "source-reviewer"), "steward", l.head)
+    settlement = l.scope_settlements("D@1")[0]["id"]
+    refuses("settled_scope_conflict", scope, l, "D@1", IDS, "source-reviewer", a)
+    refuses("settled_scope_conflict", scope, l, "D@1", ("g1",), "source-reviewer-4", unresolved=("unrelated",))
+    refuses("superseded_confirmation", scope, l, "D@1", IDS, "source-reviewer-2")
+    refuses("unknown_proposal", l.scope_settlements, "absent")
+    plan = digest(l.preview_impact("D@1", a, l.head))
+    m = l.confirm_materiality(plan, "source-reviewer")
+    r = l.reopen_scope_settlement
+    refuses("unknown_settlement", r, "absent", "agent", "agent", "")
+    refuses("unauthorized:steward", r, settlement, "agent", "agent", "")
+    refuses("unauthorized:source_reviewer", r, settlement, "steward", "agent", "")
+    refuses("invalid_reopening", r, settlement, "steward", "source-reviewer-4", " ")
+    refuses("independent_reconsideration_required", r, settlement, "steward", "source-reviewer-2", "r")
+    r(settlement, "steward", "source-reviewer-4", "synthetic evidence")
+    refuses("invalid_reopening", r, settlement, "steward", "source-reviewer-4", "r")
+    refuses("conflicting_scope", l.adopt, plan, m, "steward", l.head)
+    refuses("independent_adjudication_required", l.adjudicate_scope, "D@1", b, [a, b],
+            "source-reviewer-3", "r")
+    l.adjudicate_scope("D@1", b, [a, b], "source-reviewer-5", "fresh")
+    l.scope_settlements("D@1")
+    fresh = digest(l.preview_impact("D@1", b, l.head))
+    l.impact_report(fresh)
+    l.adopt(fresh, l.confirm_materiality(fresh, "source-reviewer"), "steward", l.head)
     l.resolve_current(l.head, "P", SOURCE, "unrelated")
 
 
 def inherited_escalation_author_adopts():
-    l = world((grant("source-reviewer-2", "steward"),))
+    l = world((grant("source-reviewer-2", "steward"), grant("source-reviewer-2", "rendering_reviewer")))
     _, plan, plan_id = planned(l, proposal("D@1"))
     l.confirm_materiality(plan_id, "source-reviewer-2")
     l.register_artifact(Artifact("P:more", "P", SOURCE, ("g1",)))
     fresh = l.preview_impact("D@1", plan.scope, l.head)
     assert fresh.inherited_materiality
     fid = digest(fresh)
-    # Reference behaviour: an inherited judgment does not disqualify its author.
-    l.adopt(fid, l.confirm_materiality(fid, "source-reviewer"), "source-reviewer-2", l.head)
+    m = l.confirm_materiality(fid, "source-reviewer")
+    refuses("independent_materiality_required", l.adopt, fid, m, "source-reviewer-2", l.head)
+    l.adopt(fid, m, "steward", l.head)
+    refuses("independent_rendering_review_required", review, l, "P:g1", reviewer="source-reviewer-2")
+
+
+def distinctness_releases_only_what_it_names():
+    l = world((grant("source-reviewer-4", "source_reviewer"), grant("human", "contributor"),
+               grant("human", "source_reviewer")))
+    _, plan, low = planned(l, proposal("D@1"))
+    l.confirm_materiality(low, "source-reviewer", {"P:g1": FULL})
+    _, again, other = planned(l, proposal("other", "B"))
+    l.propose(Proposal("mine", "P", SOURCE, "phrase", "C", "x", author="human"))
+    d = l.determine_distinct
+    refuses("unknown_proposal", d, "absent", "D@1", "nobody", "")
+    refuses("unknown_proposal", d, "other", "absent", "nobody", "")
+    refuses("unauthorized:source_reviewer", d, "other", "D@1", "steward", "")
+    refuses("invalid_distinctness", d, "other", "D@1", "source-reviewer-3", " ")
+    refuses("independent_distinctness_required", d, "other", "D@1", "source-reviewer", "r")
+    refuses("independent_distinctness_required", d, "mine", "D@1", "human", "r")
+    d("other", "D@1", "source-reviewer-3", "synthetic")
+    refuses("duplicate_distinctness", d, "D@1", "other", "source-reviewer-4", "r")
+    refuses("stale_impact_plan", l.confirm_materiality, other, "source-reviewer-2")
+    fresh = l.preview_impact("other", again.scope, l.head)
+    assert not fresh.inherited_materiality and dict(fresh.affected) == {"P:g1": FULL}
+    l.impact_report(digest(fresh))
 
 
 def wrong_target_inquiry():
@@ -590,7 +632,6 @@ def input_refusals():
     refuses("stale_materiality", l.impact_report, plan, "absent")
     l.dispose("D@1", "steward", "rejected", "r")
     refuses("invalid_disposition", l.dispose, "D@1", "steward", "deferred", "r")
-    refuses("not_proposed", scope, l, "D@1")
     refuses("not_proposed", l.preview_impact, "D@1", sid, l.head)
     refuses("not_proposed", l.confirm_materiality, plan, "source-reviewer")
     refuses("not_proposed", l.adopt, plan, m, "steward", l.head)
@@ -920,21 +961,25 @@ def narrow_successor_cannot_clear_a_wider_finding():
     refuses("invalid_supersession", l.preview_impact, "D@2-b", sid, l.head)
 
 
-def later_successor_strands_block():
+def later_successor_resolves_block():
     l = based()
     f = block(l)
     successor(l, "D@2", "B", "D@1")
-    successor(l, "D@3", "C", "D@2")
+    q = inquiry(l, "D@2", "blocked-successor")
+    refuses("unresolved_blocking_finding", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    adopt(l, proposal("D@3", "C", "D@2"), inquiry=q)
     refuses("inactive_target", resolve, l, f)
     refuses("withdrawal_requires_full_scope", resolve, l, f, "withdrawn")
-    refuses("missing_successor", resolve, l, f, "resolved_by_successor")
+    resolve(l, f, "resolved_by_successor")
+    l.assignment(l.head, "P", SOURCE, "g1")
 
 
 SCRIPTS = (
     block_gates, block_dispositions, withdrawal_and_successor, blocker_survives_replanning_and_adoption,
     retention_of_blocked_target, qualify_gates, rendering_independence, change_then_revert,
     relevant_and_unrelated_history, unrelated_adoptions_keep_reviews, mixed_scope_reviews,
-    narrow_successor_cannot_clear_a_wider_finding, later_successor_strands_block,
+    narrow_successor_cannot_clear_a_wider_finding, later_successor_resolves_block,
+    distinctness_releases_only_what_it_names,
     stale_head, stale_artifact_index, superseded_confirmation, different_reviewer_replacement,
     scope_adjudication, materiality_adjudication, overlapping_steward, contested_after_plan,
     agent_human_only,

@@ -66,6 +66,7 @@ func (l *Ledger) ConfirmMateriality(planID, reviewer string, tiers map[string]in
 		return "", err
 	}
 	l.materiality[id], l.materialityHeads[planID] = judgment, next
+	l.participate(Participation{p.Ref, reviewer, assessed, ""})
 	return id, nil
 }
 
@@ -82,7 +83,7 @@ func (l *Ledger) AdjudicateMateriality(planID, selected string, expected []strin
 	if err := l.grant(reviewer, "source_reviewer", p.Profile, p.Source, true); err != nil {
 		return "", err
 	}
-	if !l.pending(p.Ref) {
+	if !l.open(p.Ref) {
 		return "", refuse("not_proposed")
 	}
 	current := l.materialityHeads[planID]
@@ -91,10 +92,11 @@ func (l *Ledger) AdjudicateMateriality(planID, selected string, expected []strin
 			return "", refuse("invalid_tier_downgrade_or_coverage")
 		}
 	}
-	if err := adjudicate(l.materiality, current, selected, expected, reviewer, reason); err != nil {
+	if err := l.adjudicable(current, selected, expected, reviewer, reason, p.Ref); err != nil {
 		return "", err
 	}
 	l.materialityHeads[planID] = []string{selected}
-	l.planAdjudicator[planID] = reviewer
+	l.participate(Participation{p.Ref, reviewer, adjudicated, ""})
+	l.adjudicated[selected] = true
 	return selected, nil
 }
