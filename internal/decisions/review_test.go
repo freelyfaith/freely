@@ -236,7 +236,7 @@ func TestSelectedReviewChangeInvalidatesThePlan(t *testing.T) {
 
 func TestRenderingReviewerIsNotAnAdoptingAuthority(t *testing.T) {
 	var extra []Grant
-	for _, r := range []string{"r1", "r2", "r3", "steward"} {
+	for _, r := range []string{"r1", "r2", "r3"} {
 		extra = append(extra, Grant{r, "rendering_reviewer", []string{"P"}, []string{"S"}, true})
 	}
 	l := based(t, extra...) // D@1: r1 scope, r2 materiality
@@ -265,7 +265,7 @@ func TestRenderingReviewerIsNotAnAdoptingAuthority(t *testing.T) {
 	for _, tier := range []int{Mechanical, Targeted} {
 		refused(t, l, "independent_rendering_review_required", approve("r3", "P:ab", tier))
 	}
-	// A negative disposition is not an approval and needs no independence.
+	// Contributing a negative judgment is legitimate without independence.
 	prior := l.reviewHeads["P:ab"]
 	must(l.Qualify("P:ab", "x", "r3", l.head, Full, &prior, "rejected", "fixture"))
 }
@@ -462,6 +462,10 @@ func TestDivineNameReviewsSurviveUnrelatedAdoptions(t *testing.T) {
 func TestDivineNameMixedScopeShift(t *testing.T) {
 	l, occurrences := divineNames(t)
 	adoptOver(t, l, prop("D@1", "NAME-A", ""), "", occurrences[:990])
+	const rescoped, carried = "P:passage-000", "P:passage-001"
+	for _, a := range []string{rescoped, carried} {
+		must(qualify(l, a, "text", Full))
+	}
 	q := accepted(t, l, "q1", "D@1")
 	x := adoptOver(t, l, prop("D@2", "NAME-A", "D@1"), q, occurrences[4:])
 	plan := l.plans[x.plan]
@@ -486,4 +490,10 @@ func TestDivineNameMixedScopeShift(t *testing.T) {
 			t.Fatal(o, got)
 		}
 	}
+	// Review gates follow the per-artifact tiers computed above.
+	must(qualify(l, carried, "text", Mechanical))
+	for _, tier := range []int{Mechanical, Targeted} {
+		refused(t, l, "review_tier_downgrade", func() error { return second(qualify(l, rescoped, "text", tier)) })
+	}
+	must(qualify(l, rescoped, "text", Full))
 }

@@ -87,7 +87,10 @@ match every step. A trace reaching an unported operation (`authorize_partial`,
 `compile_candidate`, `export_release`, `replay`) is reported as truncated there,
 never as passed; any other unknown operation is a failure. Currently 103 traces
 pass in full and 23 are truncated, all at `compile_candidate`, so reference
-scenarios after that point are **not yet compared**.
+scenarios after that point are **not yet compared**. These include the reference
+T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
+acceptance rows are not fully compared until part 3, which must reach zero
+truncated traces.
 
 One deliberate difference: input that the restricted encoding cannot represent
 (non-ASCII text) is refused as `unsupported_fixture_encoding`, without mutation,
@@ -96,7 +99,8 @@ where the Python model accepts it. It is checked after every reference gate.
 | Acceptance ID | State of Go lifecycle ledger coverage |
 | --- | --- |
 | T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; release consequences are deferred |
-| T08, T15, T16, T19, T23 | Covered for ledger operations: tiers, carry-forward of unchanged bytes only, escalation, selected-review change after preview, blocked disputes, and dependency-specific history including the 248 targeted/mechanical cases. Nothing here assembles a release |
+| T08, T15, T16, T19 | Covered for ledger operations: tiers, carry-forward of unchanged bytes only, escalation, selected-review change after preview, blocked disputes and dependency-specific history. Nothing here assembles a release |
+| T23 | Partial: dependency-specific history, including the 248 targeted/mechanical cases, is covered by adversarial traces and Go expectations. The reference T23 tests stop at `compile_candidate` and are not fully compared until part 3 |
 | T09 | Partial: stale selection and unauthorized rendering reviewer. Partial scope, missing artifact and release refusal deferred |
 | T10 | Partial: fresh successor bindings. Replay of a prior manifest deferred |
 | T11 | Partial: 990/248 delta, exclusions, tiers and reviews. Omission refusal and release deferred |
@@ -131,9 +135,11 @@ The following were observed while porting blockers and review. Each is an open
 item in the reference, not an accepted behaviour; Go currently matches it.
 
 4. **A negative review discards the reviewed interval.** The history walk starts
-   only from an approval, and a negative disposition needs no independence. A
-   source authority for a change that removed all policy from an artifact is
-   refused approval, but can record `rejected` and then approve at full tier.
+   only from an approval, and a negative disposition needs no independence. Any
+   source authority from the reviewed interval whose decision no longer governs
+   the artifact (for example D@2's once D@3 is adopted, or any after all policy
+   is removed) is refused approval, but can record `rejected` and then approve
+   at full tier.
    This is not pinned by a test.
 5. **The adopting steward is not an adopting authority.** `adopted_authority`
    holds source reviewers and adjudicators only, so a steward with a rendering
