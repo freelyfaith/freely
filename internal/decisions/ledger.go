@@ -47,7 +47,8 @@ type Ledger struct {
 	scopeAdjudicator map[string]string // by proposal ref
 	planAdjudicator  map[string]string // by plan ID
 	adoptedAuthority map[string][]string
-	reviewHeads      map[string]string // empty until rendering review is ported
+	reviewHeads      map[string]string // selected review by artifact
+	reviews          map[string]Review
 	findings         map[string]Finding
 	transitions      map[string]transition
 	questions        map[string]Question
@@ -70,7 +71,7 @@ func NewLedger(universes map[string][]string, grants []Grant, artifacts []Artifa
 		snapshots: map[string]Snapshot{}, plans: map[string]Plan{}, materiality: map[string]Materiality{},
 		materialityHeads: map[string][]string{}, scopeAdjudicator: map[string]string{},
 		planAdjudicator: map[string]string{}, adoptedAuthority: map[string][]string{},
-		reviewHeads: map[string]string{}, findings: map[string]Finding{}, transitions: map[string]transition{},
+		reviewHeads: map[string]string{}, reviews: map[string]Review{}, findings: map[string]Finding{}, transitions: map[string]transition{},
 		questions: map[string]Question{}, observations: map[string][]Observation{}, observationIDs: map[string]bool{},
 	}
 	for source, ids := range universes {

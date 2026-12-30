@@ -63,8 +63,7 @@ type traceReport struct {
 // deferred names reference operations not yet ported. Replay stops at the first
 // one, because later state would depend on it. Any other unknown name fails.
 var deferred = map[string]bool{
-	"report_block": true, "resolve_block": true, "qualify": true, "authorize_partial": true,
-	"compile_candidate": true, "export_release": true, "replay": true,
+	"authorize_partial": true, "compile_candidate": true, "export_release": true, "replay": true,
 }
 
 // decode requires exactly the fields of v: no unknown and no omitted argument.
@@ -223,6 +222,43 @@ func call(l *decisions.Ledger, op string, raw json.RawMessage) (func() (any, err
 		}
 		return func() (any, error) {
 			return nil, l.Consider(a.QuestionID, a.Actor, a.Decision, a.Reason, a.SourceReviewer)
+		}, decode(raw, &a)
+	case "report_block":
+		var a struct {
+			Ref         string   `json:"ref"`
+			Occurrences []string `json:"occurrences"`
+			Reviewer    string   `json:"reviewer"`
+			Reason      string   `json:"reason"`
+			Expected    string   `json:"expected"`
+		}
+		return func() (any, error) {
+			return l.ReportBlock(a.Ref, a.Occurrences, a.Reviewer, a.Reason, a.Expected)
+		}, decode(raw, &a)
+	case "resolve_block":
+		var a struct {
+			FindingID   string `json:"finding_id"`
+			Steward     string `json:"steward"`
+			Reviewer    string `json:"reviewer"`
+			Reason      string `json:"reason"`
+			Expected    string `json:"expected"`
+			Disposition string `json:"disposition"`
+		}
+		return func() (any, error) {
+			return nil, l.ResolveBlock(a.FindingID, a.Steward, a.Reviewer, a.Reason, a.Expected, a.Disposition)
+		}, decode(raw, &a)
+	case "qualify":
+		var a struct {
+			ArtifactID  string  `json:"artifact_id"`
+			Content     string  `json:"content"`
+			Reviewer    string  `json:"reviewer"`
+			Expected    string  `json:"expected"`
+			Tier        int     `json:"tier"`
+			Prior       *string `json:"prior"`
+			Disposition string  `json:"disposition"`
+			Reason      string  `json:"reason"`
+		}
+		return func() (any, error) {
+			return l.Qualify(a.ArtifactID, a.Content, a.Reviewer, a.Expected, a.Tier, a.Prior, a.Disposition, a.Reason)
 		}, decode(raw, &a)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)

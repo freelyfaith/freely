@@ -13,8 +13,9 @@ func (l *Ledger) StateDigest() (string, error) {
 		"records": map[string]any{
 			"proposals": keys(l.proposals), "scopes": keys(l.scopes), "plans": keys(l.plans),
 			"materiality": keys(l.materiality), "snapshots": keys(l.snapshots), "findings": keys(l.findings),
+			"reviews": keys(l.reviews),
 			// Not ported yet; a trace is truncated before it could create these.
-			"reviews": none, "partial_scopes": none, "manifests": none,
+			"partial_scopes": none, "manifests": none,
 		},
 		"states": l.states, "scope_heads": l.scopeHeads, "scope_authority": l.scopeAuthority,
 		"materiality_heads": l.materialityHeads, "review_heads": l.reviewHeads,

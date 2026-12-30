@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 
 from prototype.decision_lifecycle import (  # noqa: E402
     Artifact, FULL, Grant, Ledger, MECHANICAL, Proposal, Refusal, TARGETED,
-    digest, fixture_grants, genesis_fixture,
+    digest, divine_name_fixture, fixture_grants, genesis_fixture,
 )
 
 KIND = "synthetic-python-go-trace-v1"
@@ -636,7 +636,305 @@ def mixed_tiers():
     l.impact_report(plan_id, m)
 
 
+# --- blockers, withdrawal, rendering review and dependency-specific tiers ------
+
+def renderers(*actors):
+    return tuple(grant(a, "rendering_reviewer") for a in actors)
+
+
+def review(l, artifact, content="x", tier=FULL, reviewer="rendering-reviewer", disposition="approved", reason=""):
+    """Submit a review naming the current selection as predecessor."""
+    return l.qualify(artifact, content, reviewer, l.head, tier, l._review_heads.get(artifact),
+                     disposition, reason)
+
+
+def successor(l, ref, value, parent, included=("g1",)):
+    return adopt(l, proposal(ref, value, parent), included, inquiry(l, parent, "inquiry:" + ref))
+
+
+def block(l, ref="D@1", occurrences=("g1",)):
+    return l.report_block(ref, list(occurrences), "source-reviewer", "synthetic concern", l.head)
+
+
+def resolve(l, finding, disposition="retained"):
+    l.resolve_block(finding, "steward", "source-reviewer-2", "synthetic disposition", l.head, disposition)
+
+
+def block_gates():
+    l = based()
+    old = l.head
+    q = inquiry(l, "D@1")
+    report = l.report_block
+    refuses("stale_governance", report, "absent", [], "nobody", "", "old")
+    refuses("unknown_proposal", report, "absent", [], "nobody", "", old)
+    refuses("unauthorized:source_reviewer", report, "D@1", [], "agent", "", old)
+    for ids in ([], ["g1", "g1"], ["unrelated"], ["bogus"], ["g1", "bogus"]):
+        refuses("invalid_blocking_scope", report, "D@1", ids, "source-reviewer", "r", old)
+    refuses("invalid_blocking_scope", report, "D@1", ["g1"], "source-reviewer", " \x1c", old)
+    l.propose(proposal("pending@1", "B"))
+    refuses("invalid_blocking_scope", report, "pending@1", ["g1"], "source-reviewer", "r", old)
+    finding = block(l)
+    refuses("duplicate_blocking_finding", block, l)
+    refuses("stale_governance", report, "D@1", ["g1"], "source-reviewer", "r", old)
+    for fn in (l.resolve_current, l.assignment):
+        refuses("blocking_finding", fn, l.head, "P", SOURCE, "g1")
+        fn(l.head, "P", SOURCE, "unrelated")
+        fn(l.head, "Q", SOURCE, "g1")
+    l.resolve(old, "P", SOURCE, "g1")
+    refuses("blocking_finding", review, l, "P:g1")
+    refuses("blocking_finding", review, l, "P:g1", disposition="rejected", reason="r")
+    review(l, "P:unrelated")
+    review(l, "Q:g1")
+    refuses("unresolved_blocking_finding", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    second = l.report_block("D@1", ["g1"], "source-reviewer-2", "second concern", l.head)
+    resolve_with = l.resolve_block
+    resolve_with(finding, "steward", "source-reviewer-2", "r", l.head)
+    refuses("blocking_finding", l.resolve_current, l.head, "P", SOURCE, "g1")
+    refuses("unresolved_blocking_finding", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    resolve_with(second, "steward", "source-reviewer", "r", l.head)
+    l.consider(q, "steward", "retained", "r", "source-reviewer-2")
+    block(l)  # the same finding may be raised again once it is no longer active
+
+
+def block_dispositions():
+    l = world((grant("source-reviewer-2", "steward"),))
+    adopt(l, proposal("D@1"), IDS)
+    old = l.head
+    f = block(l)
+    r = l.resolve_block
+    refuses("stale_governance", r, "absent", "agent", "agent", "", old, "bogus")
+    refuses("inactive_blocking_finding", r, "absent", "agent", "agent", "r", l.head, "bogus")
+    refuses("inactive_blocking_finding", r, f, "steward", "source-reviewer-2", " ", l.head, "retained")
+    refuses("unauthorized:steward", r, f, "agent", "agent", "r", l.head, "bogus")
+    refuses("unauthorized:source_reviewer", r, f, "steward", "agent", "r", l.head, "bogus")
+    for steward, reviewer in (("steward", "source-reviewer"), ("source-reviewer-2", "source-reviewer-2")):
+        refuses("independent_block_review_required", r, f, steward, reviewer, "r", l.head, "bogus")
+    refuses("invalid_block_disposition", r, f, "steward", "source-reviewer-2", "r", l.head, "bogus")
+    refuses("withdrawal_requires_full_scope", r, f, "steward", "source-reviewer-2", "r", l.head, "withdrawn")
+    refuses("missing_successor", r, f, "steward", "source-reviewer-2", "r", l.head, "resolved_by_successor")
+    resolve(l, f)
+    refuses("inactive_blocking_finding", resolve, l, f)
+
+
+def withdrawal_and_successor():
+    l = based()
+    review(l, "P:g1")
+    f = block(l)
+    resolve(l, f, "withdrawn")
+    refuses("blocking_finding", l.resolve_current, l.head, "P", SOURCE, "g1")
+    refuses("inactive_target", resolve, l, f)
+    refuses("withdrawal_requires_full_scope", resolve, l, f, "withdrawn")
+    refuses("missing_successor", resolve, l, f, "resolved_by_successor")
+    q = l.request("q1", "D@1", "withdrawn and still blocked", "agent")
+    refuses("invalid_inquiry_transition", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    l.consider(q, "steward", "accepted", "r")
+    refuses("inactive_target", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    narrow = proposal("D@2-narrow", "B", "D@1")
+    l.propose(narrow)
+    sid = scope(l, narrow.ref, ())
+    l.preview_impact(narrow.ref, sid, l.head)
+    plan = adopt(l, proposal("D@2", "B", "D@1"), ("g1",), q)
+    refuses("blocking_finding", l.resolve_current, l.head, "P", SOURCE, "g1")
+    refuses("blocking_finding", review, l, "P:g1")
+    l.impact_report(*plan)
+    resolve(l, f, "resolved_by_successor")
+    l.assignment(l.head, "P", SOURCE, "g1")
+    refuses("review_tier_downgrade", review, l, "P:g1", "x", TARGETED)
+    review(l, "P:g1", "replacement")
+
+
+def blocker_survives_replanning_and_adoption():
+    l = based()
+    q = inquiry(l, "D@1")
+    _, plan, low = planned(l, proposal("D@2", "B", "D@1"))
+    m = l.confirm_materiality(low, "source-reviewer")
+    f = block(l)
+    refuses("stale_impact_plan", l.adopt, low, m, "steward", l.head, q)
+    adopt(l, proposal("Q@1", profile="Q"))
+    adopt(l, proposal("style@1", rule="style"), ("unrelated",))
+    fresh = digest(l.preview_impact("D@2", plan.scope, l.head))
+    refuses("blocking_finding", l.resolve_current, l.head, "P", SOURCE, "g1")
+    l.adopt(fresh, l.confirm_materiality(fresh, "source-reviewer"), "steward", l.head, q)
+    refuses("blocking_finding", l.resolve_current, l.head, "P", SOURCE, "g1")
+    refuses("inactive_target", resolve, l, f)
+    resolve(l, f, "resolved_by_successor")
+    l.assignment(l.head, "P", SOURCE, "g1")
+
+
+def retention_of_blocked_target():
+    l = based()
+    q = inquiry(l, "D@1")
+    f = block(l)
+    refuses("unresolved_blocking_finding", l.consider, q, "steward", "retained", "r", "source-reviewer-2")
+    refuses("unresolved_blocking_finding", l.consider, q, "steward", "retained", "r", "agent")
+    l.request("q2", "D@1", "more evidence on the blocked target", "agent")
+    resolve(l, f)
+    l.consider(q, "steward", "retained", "r", "source-reviewer-2")
+
+
+def qualify_gates():
+    l = based()
+    old = l.head
+    q = l.qualify
+    adopt(l, proposal("Q@1", profile="Q"))
+    refuses("stale_governance", q, "absent", "", "nobody", old, 0, None, "bogus")
+    refuses("unknown_artifact", q, "absent", "", "nobody", l.head, 0, None, "bogus")
+    refuses("unauthorized:rendering_reviewer", q, "P:g1", "", "steward", l.head, 0, None, "bogus")
+    for content, tier, disposition, reason in (
+            (" ", FULL, "approved", ""), ("x", 0, "approved", ""), ("x", 4, "approved", ""),
+            ("x", FULL, "bogus", "r"), ("x", FULL, "rejected", " "), ("x", FULL, "deferred", ""),
+            ("x", FULL, "request_changes", "")):
+        refuses("invalid_review_tier_or_content", q, "P:g1", content, "rendering-reviewer", l.head,
+                tier, None, disposition, reason)
+    for prior in ("", "unknown"):
+        refuses("stale_or_missing_selected_review", q, "P:g1", "x", "rendering-reviewer", l.head, FULL, prior)
+    refuses("missing_valid_predecessor_review", review, l, "P:g1", "x", TARGETED)
+    first = review(l, "P:g1")
+    refuses("stale_or_missing_selected_review", q, "P:g1", "x", "rendering-reviewer", l.head)
+    refuses("missing_valid_predecessor_review", review, l, "P:g1", "x", MECHANICAL)
+    for disposition in ("rejected", "request_changes", "deferred"):
+        bad = review(l, "P:g1", disposition=disposition, reason="r")
+        refuses("stale_or_missing_selected_review", q, "P:g1", "x", "rendering-reviewer", l.head, FULL, first)
+        refuses("missing_valid_predecessor_review", review, l, "P:g1", "x", TARGETED)
+    q("P:g1", "new", "rendering-reviewer", l.head, FULL, bad, "approved", "approved may carry a reason")
+    successor(l, "D@2", "B", "D@1")
+    refuses("missing_valid_predecessor_review", review, l, "P:unrelated", "x", TARGETED)
+    l.impact_report(digest(l.preview_impact(*pending(l), l.head)))
+
+
+def pending(l):
+    """A pending proposal and confirmed scope, so a plan reports selected reviews."""
+    l.propose(proposal("D@9", "Z", "D@2"))
+    return "D@9", scope(l, "D@9")
+
+
+def rendering_independence():
+    l = world((*renderers("source-reviewer", "source-reviewer-2", "source-reviewer-3", "source-reviewer-4"),
+               grant("source-reviewer-4", "source_reviewer")))
+    adopt(l, proposal("D@1"))  # reviewer 1 confirms scope and materiality
+    refuses("independent_rendering_review_required", review, l, "P:g1", reviewer="source-reviewer")
+    review(l, "P:g1", reviewer="source-reviewer-2")
+    review(l, "P:unrelated")
+    q = inquiry(l, "D@1")
+    l.propose(proposal("D@2", "A", "D@1"))
+    sid = scope(l, "D@2", (), reviewer="source-reviewer-3")
+    plan = digest(l.preview_impact("D@2", sid, l.head))
+    l.adopt(plan, l.confirm_materiality(plan, "source-reviewer-4"), "steward", l.head, q)
+    # Nothing now governs P:g1, but the interval's authorities stay excluded.
+    for who in ("source-reviewer-3", "source-reviewer-4"):
+        for tier in (MECHANICAL, TARGETED, FULL):
+            refuses("independent_rendering_review_required", review, l, "P:g1", tier=tier, reviewer=who)
+    review(l, "P:g1", reviewer="source-reviewer-2")
+
+
+def change_then_revert():
+    l = based()
+    review(l, "P:g1", "A")
+    successor(l, "D@2", "B", "D@1")
+    successor(l, "D@3", "A", "D@2")
+    for tier in (MECHANICAL, TARGETED):
+        refuses("review_tier_downgrade", review, l, "P:g1", "A", tier)
+    review(l, "P:g1", "A")
+
+
+def relevant_and_unrelated_history():
+    l = based()
+    review(l, "P:g1", "A")
+    successor(l, "D@2", "A", "D@1")
+    refuses("changed_content_cannot_carry_forward", review, l, "P:g1", "B", MECHANICAL)
+    adopt(l, proposal("Q@1", profile="Q"))
+    adopt(l, proposal("style@1", rule="style"), ("unrelated",))
+    f = block(l, "style@1", ("unrelated",))
+    review(l, "P:g1", "A", MECHANICAL)  # a finding on another occurrence is not relevant
+    resolve(l, f)
+    successor(l, "D@3", "B", "D@2")
+    refuses("review_tier_downgrade", review, l, "P:g1", "B", MECHANICAL)
+    review(l, "P:g1", "B", TARGETED)
+    resolve(l, block(l, "D@3"))
+    for tier in (MECHANICAL, TARGETED):
+        refuses("review_tier_downgrade", review, l, "P:g1", "B", tier)
+    review(l, "P:g1", "B")
+
+
+def divine_adopt(l, ref, value, included, parent=None, rule="name", profile="P", ident=None):
+    ids = l.universes["synthetic-name-snapshot"]
+    included = set(included)
+    l.propose(Proposal(ref, profile, "synthetic-name-snapshot", rule, value, "synthetic " + ref, parent))
+    sid = l.confirm_scope(ref, [i for i in ids if i in included], [i for i in ids if i not in included], [],
+                          "source-reviewer")
+    plan = l.preview_impact(ref, sid, l.head)
+    m = l.confirm_materiality(digest(plan), "source-reviewer")
+    l.adopt(digest(plan), m, "steward", l.head, inquiry(l, parent, "inquiry:" + ref) if parent else None)
+    return plan
+
+
+def unrelated_adoptions_keep_reviews():
+    for value, tier in (("NAME-B", TARGETED), ("NAME-A", MECHANICAL)):
+        l, _, ids = divine_name_fixture()
+        divine_adopt(l, "D@1", "NAME-A", ids[:990])
+        divine_adopt(l, "Q@1", "Q-NAME", ids, profile="Q")
+        for i in range(250):
+            review(l, f"P:passage-{i:03d}")
+        plan = divine_adopt(l, "D@2", value, ids[:990], "D@1")
+        assert [a for a, t in plan.affected if t == tier] == [f"P:passage-{i:03d}" for i in range(248)]
+        divine_adopt(l, "Q:style", "style", ids[:4], rule="style", profile="Q")
+        divine_adopt(l, "P:style", "style", ids[-1:], rule="style")
+        content = "y" if tier == TARGETED else "x"
+        for i in range(1, 248):
+            review(l, f"P:passage-{i:03d}", content, tier)
+        divine_adopt(l, "D@3", value, ids[:990], "D@2")
+        refuses("review_tier_downgrade", review, l, "P:passage-000", content, tier if tier < FULL else TARGETED)
+        review(l, "P:passage-000", content)
+
+
+def mixed_scope_reviews():
+    l, _, ids = divine_name_fixture()
+    divine_adopt(l, "D@1", "NAME-A", ids[:990])
+    divine_adopt(l, "Q@1", "Q-NAME", ids, profile="Q")
+    changed = (0, 1, 246, 247, 248, 249)
+    for i in changed:
+        review(l, f"P:passage-{i:03d}")
+    plan = divine_adopt(l, "D@2", "NAME-A", ids[4:], "D@1")
+    assert [a for a, t in plan.affected if t == FULL] == [f"P:passage-{i:03d}" for i in (0, 247, 248, 249)]
+    assert sum(t == MECHANICAL for _, t in plan.affected) == 246 and len(plan.delta) == 1000
+    for i in changed:
+        artifact = f"P:passage-{i:03d}"
+        if i in (1, 246):
+            review(l, artifact, tier=MECHANICAL)
+        else:
+            refuses("review_tier_downgrade", review, l, artifact, tier=TARGETED)
+            review(l, artifact)
+
+
+def narrow_successor_cannot_clear_a_wider_finding():
+    l = world()
+    adopt(l, proposal("D@1"), IDS)
+    whole = block(l, occurrences=IDS)
+    part = block(l, occurrences=("unrelated",))
+    resolve(l, whole, "withdrawn")
+    adopt(l, proposal("D@2", "B", "D@1"), ("g1",), inquiry(l, "D@1", "a"))
+    refuses("successor_does_not_cover_block", resolve, l, part, "resolved_by_successor")
+    # Adoption marked D@1 superseded, so no second successor can be adopted.
+    l.propose(proposal("D@2-b", "B", "D@1"))
+    sid = scope(l, "D@2-b", ("unrelated",))
+    refuses("invalid_supersession", l.preview_impact, "D@2-b", sid, l.head)
+
+
+def later_successor_strands_block():
+    l = based()
+    f = block(l)
+    successor(l, "D@2", "B", "D@1")
+    successor(l, "D@3", "C", "D@2")
+    refuses("inactive_target", resolve, l, f)
+    refuses("withdrawal_requires_full_scope", resolve, l, f, "withdrawn")
+    refuses("missing_successor", resolve, l, f, "resolved_by_successor")
+
+
 SCRIPTS = (
+    block_gates, block_dispositions, withdrawal_and_successor, blocker_survives_replanning_and_adoption,
+    retention_of_blocked_target, qualify_gates, rendering_independence, change_then_revert,
+    relevant_and_unrelated_history, unrelated_adoptions_keep_reviews, mixed_scope_reviews,
+    narrow_successor_cannot_clear_a_wider_finding, later_successor_strands_block,
     stale_head, stale_artifact_index, superseded_confirmation, different_reviewer_replacement,
     scope_adjudication, materiality_adjudication, overlapping_steward, contested_after_plan,
     agent_human_only,
