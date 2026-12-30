@@ -1,0 +1,129 @@
+# Go v2 vertical slice — implementation handoff
+
+Status: engineering work in progress. **No actual Bible translation, source
+clearance, scholarly approval or AI research result is established.** The
+Go implementation is a parallel successor to the existing Python reference.
+See [engineering decision 0001](decisions/0001-go-core-python-reference.md),
+[RFD 0001](../rfd/0001-open-architecture-for-scripture-translation.md),
+[RFD 0002](../rfd/0002-translation-decisions-authority-and-lifecycle.md),
+[RFD 0003](../rfd/0003-edition-profiles-and-translation-methodology.md),
+[RFD 0004](../rfd/0004-translation-verification-and-qualification.md) and
+[RFD 0005](../rfd/0005-scripture-knowledge-model-and-interoperability.md).
+Keep their full research and qualification proposals intact.
+
+## Purpose and boundaries
+
+Make one vertical slice inspectable to scholars and collaborators: original
+source / evidence -> resolved profile and scoped decisions -> independent
+analysis -> candidate -> independent findings -> human packet -> frozen research
+draft. In this engineering phase use invented IDs and A/B labels, not Scripture
+or actual reviewers. This pipeline does not authorize a named edition. Retain
+failure artifacts and questions; no approval through a model, a successful merge,
+back-translation agreement or an embedded score.
+
+Eventually export reproducible worked examples as Markdown/JSON and Hugo
+HTML, linked from (not replacing or bloating) the founding two-pager. Reuse the
+Genesis 1:2, John 1:1 and Isaiah 53:11 fixtures, Stage B Revelation 1:3,
+Daniel 7/Matthew 24 and 1 Thessalonians 4:17 challenges, and the synthetic
+divine-name stress fixture. Matthew 3 (17 verses) is a **candidate** chapter for
+a separate governed chapter exercise; no real draft is authorized here. Stage A
+remains three cases, one profile, 15 primary (19 including optional) snapshots;
+do not consume that budget on synthetic fixtures, add generation arms or
+claim real source/language/readership measurements. Real work depends on #3
+(source rights), #4 (review authority/profile/protocol), #5 (Stage A workflow)
+and #6 (prior knowledge inventory). No imported English exemplar in source-first
+generation; comparisons require rights and occur only after source-first freeze.
+
+## First commit and conformance
+
+`internal/decisions` contains a pure current-snapshot assignment evaluator and
+one prospective minimum-tier projection; `cmd/freely` exposes fixture-run and
+fixture-check JSON transport (stdin). The inputs are synthetic fixtures exported
+from the actual Python reference, including exact source universe, active
+snapshot, proposal/scope digests, current scope heads, materiality-history
+presence and blockers. It intentionally has no production identity/persistence,
+event mutation, provider or release functionality. No API is yet promised
+outside this fixture schema.
+
+```sh
+python3 -m unittest discover -s tests -v
+go test ./...
+go vet ./...
+python3 -m prototype.go_conformance > /tmp/freely-fixtures.json
+go run ./cmd/freely fixture-check < /tmp/freely-fixtures.json
+```
+
+The exporter dynamically evaluates 45 cases with the existing Python reference,
+including exact occurrence deltas, old/new refs, artifact IDs and minimum tiers,
+not just total counts. Two cases explicitly assert fail-closed behavior for
+unsupported materiality history and blocked preview. Core Go tests have separate
+small expected outputs and tamper checks. No fixture approval establishes real
+authority. The synthetic snapshot digest and reference-format proposal/scope hashes
+match for this restricted encoding; don't claim general canonical JSON or
+verification of the event chain. Tests exercise one transition only. In particular
+a preview is labeled minimum impact, **not an adoption-ready plan** and has no
+approval path.
+
+| Coverage now | Deliberately unimplemented |
+| --- | --- |
+| Exact current assignment, nonapplicability vs unknown, stale head, scope/digest checks, rule-key conflicts, selected scoped blockers | Full authenticated role/grant/event authority, external review recognition, historical selection/replay |
+| One prospective transition, old/new confirmed scope union, per-artifact maximum minimum tier including mixed full/mechanical, no profile spillover | Current plan/index identity, independent materiality selections, contested/stale confirmation transitions, inherited escalations across replanning, adoption |
+| Fail-closed unsupported materiality history and blocked preview | Requalification across intervening relevant/unrelated changes, correction/negative selection, qualified partial release and frozen replay |
+| Deterministic fixture CLI, Python/Go conformance | Corpus ingestion, composition, retrieval, model calls, reader tests, compiler, rights and actual translation |
+
+## Work packages after this PR
+
+Implement one bounded PR per issue, preserving existing Python tests. Use RFD
+acceptance IDs as the contract, not a permission to claim they all pass.
+
+1. **Complete lifecycle conformance (RFD 0002):** Port immutable records and
+   effective transitions, independent scope/materiality selection and conflict
+   adjudication, authenticated fixture actor eligibility, impact exact index and
+   inherited materiality, questions/blockers, dependency-specific requalification,
+   selected review and partial assembly, frozen export/replay. Close the
+   demonstrated gaps incrementally; T01–T26 and an independent small-scope oracle,
+   explicit rejection atomicity. Preserve historical bytes and no unrelated
+   re-review escalation. Reject unsupported rule relations rather than guessing.
+2. **Profile composition (RFD 0003):** Synthetic source/profile dimensions,
+   adopted component bindings, exact scope/conflict resolution and lexical
+   contextual membership; no unsupported cross-key compatibility or automatic
+   imported authority. P01–P10/T27–T31, receiving-profile proof; no production
+   edition. Use scope/state contracts from #1, not a competing resolver.
+3. **Knowledge store and evidence packets (RFD 0005):** Start with memory/portable
+   JSON or SQLite, source/span identity/round trips, typed observations,
+   source-specific reference mapping and reverse dependencies; use fabricated
+   source snapshots. Deterministic context first; optional search proposes
+   candidates only. K01–K14 staged; rights and evidence admission remain separate.
+   No existing vector architecture is mandated, no previous results asserted.
+4. **Verification and research adapter (RFD 0004):** Exact finding ledger,
+   independent observations and exposure, source-first freeze, qualified
+   disposition and escalation, candidate/reader qualification dependencies.
+   Fixture model adapter only, not live credentials; V01–V14 staged. Adopted
+   policies, embeddings, votes and reader preference cannot clear source defects.
+5. **Research packet and appendix:** Deterministic synthetic report compiler,
+   snapshot identity, negative outcomes and scope/research labels; link separately
+   from two-pager. Build fixture cases listed above without biblical renderings.
+   Add portable HTML/JSON/Markdown export, no qualified release/real draft fallback.
+   Test exact stable output and loadable site plus future reader review protocol.
+6. **Real source/reviewer gate (existing #3–#6):** Once actual operation-specific
+   rights, qualified reviewers who consent, time and agreed pilot objectives
+   are established, decide on the primary Stage A exercise and optional chapter
+   budget. This needs a separate authorization, not completion of steps 1–5.
+
+When planning a PR, record the exact RFD/issue/acceptance tests exercised, known
+limitations, applicable rights and decision dependencies, and PR stack base. If
+the RFD and current fixture differ, record the discrepancy and ask for a
+decision; do not silently change the oracle. Keep fixtures, real drafts and
+qualified releases explicitly distinct.
+
+## Proposed module boundaries
+
+`internal/decisions` holds one authority/effectivity contract. Future
+`internal/profiles`, `internal/corpus`, `internal/knowledge`,
+`internal/evidence`, `internal/retrieval`, `internal/verification`,
+`internal/review`, `internal/rights`, `internal/generation` and
+`internal/compiler` packages consume exact typed records rather than creating
+parallel authorities. Keep implementation-driven objectives and tests; add no
+empty packages or infrastructure simply to satisfy this list. Python remains
+useful for independent reference experiments, embedding/graph and statistical
+research; common interchange must be explicit and independently validated.
