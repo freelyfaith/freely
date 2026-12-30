@@ -2,10 +2,10 @@
 rfd: "0002"
 title: Translation Decisions, Authority, and Lifecycle
 status: Discussion
-revision: "0.3"
+revision: "0.4"
 project: Freely
 url: "/rfd/0002/"
-date: 2026-12-28
+date: 2026-12-29
 ---
 
 # RFD 0002 — Translation Decisions, Authority, and Lifecycle
@@ -15,7 +15,7 @@ date: 2026-12-28
 | Field | Value |
 | --- | --- |
 | Status | Request for Discussion |
-| Revision | 0.3 |
+| Revision | 0.4 |
 | Depends on | [RFD 0001 — An Open Architecture for Scripture Translation](/rfd/0001/), especially §§3.3, 4, 5.2–5.3, 7–10 |
 | Decision sought | Authorize a bounded engineering rehearsal of the lifecycle, subject to eventual scholarly and governance approval |
 | Scope | Shared evidence, edition-specific translation decisions, applicability, review, dependency impact and release integrity |
@@ -90,7 +90,7 @@ Persist authorized transitions append-only, with expected-head checks; atomicall
 
 ### 3.1 Effective authority, not record recency
 
-A valid historical record is not necessarily governing. Maintain explicit effective selections and challenge states for scope confirmations, materiality judgments, rendering reviews and adopted policies. Every replacement references the exact record(s) it supersedes and requires the responsible qualified authority, with an expected-current-record check. A reviewer may explicitly revise their own uncontested judgment; a competing qualified confirmation opens a conflict, rather than silently replacing it. Adjudicate the exact set of competing records with an independent qualified reviewer and a recorded rationale. Reject stale replacements and selections made against a changed conflict set. An unresolved scope or materiality dispute blocks adoption; a qualified escalation cannot be evaded by selecting an earlier judgment. Materiality cannot fall below the computed minimum; unresolved competing requirements must be treated conservatively. Recomputing a stale plan for the same proposal carries forward qualified escalations for still-affected artifacts and cannot erase a prior unresolved materiality conflict. The fixture permits independent adjudication of the exact historical conflict without making its old plan adoptable; lowering an inherited escalation requires a separately justified future procedure, not mere replanning.
+A valid historical record is not necessarily governing. Maintain explicit effective selections and challenge states for scope confirmations, materiality judgments, rendering reviews and adopted policies. Every replacement references the exact record(s) it supersedes and requires the responsible qualified authority, with an expected-current-record check. A reviewer may explicitly revise their own uncontested judgment; a competing qualified confirmation opens a conflict, rather than silently replacing it. Adjudicate the exact set of competing records with an independent qualified reviewer and a recorded rationale. Reject stale replacements and selections made against a changed conflict set. An unresolved scope or materiality dispute blocks adoption; a qualified escalation cannot be evaded by selecting an earlier judgment. Materiality cannot fall below the computed minimum; unresolved competing requirements must be treated conservatively. Recomputing a stale plan for the same proposal carries forward qualified escalations for still-affected artifacts and cannot erase a prior unresolved materiality conflict; §3.3 extends both obligations across re-proposals and successor revisions. The fixture permits independent adjudication of the exact historical conflict without making its old plan adoptable; lowering an inherited escalation requires a separately justified future procedure, not mere replanning.
 
 Expose current, historical, superseded, challenged, blocked and unauthorized records distinctly in retrieval and review packets. An ordinary reconsideration does not deactivate an adopted policy. A qualified blocking finding is a separate effective constraint on affected new work and release, visible to the resolver; preserve history. The scope of a block must be explicit. A current assignment requires the current snapshot; historical inspection may explicitly request an older snapshot. Unknown profile/source/required scope is not a valid empty result. Neither newest timestamp nor similarity nor an agent's preference determines authority.
 
@@ -99,6 +99,34 @@ Expose current, historical, superseded, challenged, blocked and unauthorized rec
 The profile contract (planned RFD 0003) permits a named edition to compose explicitly pinned source/canon policies, tradition commitments, translation methodology and target-language/register requirements. These are descriptions of independent dimensions, not new authority roles or automatic inheritance. Each profile has an exact composition revision, applicable source and occurrence universe and adopted binding of decision revisions; record the component origins, grant/selection evidence, requirements and conflicts. Adoption of a component elsewhere, even by another qualified steward, is not adoption in this profile. A profile steward may select approved components only within granted scope; cannot waive source admissibility, required review, rights or non-exceptable requirements by naming a different register.
 
 Resolve the union of applicable obligations across rule keys and dimensions before drafting. A register preference cannot override an incompatible source or tradition commitment; neither a dimension label, import order nor a declared parent is precedence proof. Different rule keys can still constrain the same expression incompatibly. Record conflicts explicitly, require compatible disposition or authorized relation and block unresolved material conflicts; do not weaken one rule to satisfy another. Exact source, senses, profile composition and scope-confirmation dependencies participate in the binding; explicit no-applicable-policy is distinct from unknown required membership. A profile selection is governed and reviewed using the existing lifecycle, with an impact plan for actual changed obligations and evidence; new display metadata alone is not grounds to make unrelated rendering approvals stale. An unchanged shared text may be considered for reuse, but requires an eligible review binding or independently authorized carry-forward for the receiving profile. No automatic cross-profile approval.
+
+### 3.3 Decision lineage, settled scope and independence
+
+A new record, a new ref or a new revision is not a clean slate. Three invariants follow.
+
+**Applicable lineage.** The lineage of proposal *p* is every other proposal with the same profile, source and rule key, plus what *p* supersedes. Applicability is the default: unknown applicability is not non-applicability. Ref, rationale, author and material flag never separate two proposals, and a different rule key, profile or source never joins them. Items bind only where their occurrences or artifacts overlap *p*. Only a recorded **distinctness determination** separates two proposals: a qualified human source reviewer, with a reason, who is neither an author nor a participant on either side (including restatements of either value). Values are compared ignoring leading, trailing and repeated whitespace, but not case. It is refused for values equal under that comparison and for a proposal and anything it supersedes. It is immutable, appears in impact reports, is part of plan identity and invalidates plans computed without it. It also lifts any settlement lock that reached one of the two proposals only through the other, so the record of a single independent source reviewer is enough to do that.
+
+**Survival.** From lineage members that have not taken effect (proposed, deferred or rejected), a plan inherits every confirmed materiality tier on overlapping artifacts, including replaced and overruled judgments, and any author-set material flag (unless that member's current scope excludes the occurrence). Adoption is refused while such a member holds an overlapping competing materiality or scope conflict. Preview is refused while a member's current scope leaves unresolved an occurrence that *p* includes or changes. Rejecting or deferring a proposal clears nothing; scope confirmation and both adjudications remain possible on a rejected proposal, as evidence only, so a conflict there cannot deadlock the lineage. An adopted member's judgments were consumed by its own transition. Blocking findings already bind by occurrence; a successor cannot be retained while a finding on an earlier revision still fences its scope, and any later revision in the chain that covers the finding can resolve it.
+
+**Settled scope.** Adjudicating a scope conflict records a settlement: the occurrences on which the competing records differed, the chosen classification, the competing reviewers and the adjudicator. No later confirmation, replacement, selection or plan, on that proposal or its lineage and by any reviewer, may reclassify a settled occurrence. Other occurrences remain freely revisable. Reconsideration is a separate authorized act by a human steward and a distinct human source reviewer who is not an author and held no rejected position. It lifts that one lock and, while the proposal has not taken effect, restores the competing records as an open conflict needing a fresh independent adjudication. History is retained. Materiality has no equivalent reversal path: no selection, replacement or new ref may fall below a judgment that still binds. Competing judgments can each exceed the other on a different artifact, so that selecting either would lower a tier. The independent adjudicator may then record a new judgment over the exact competing set, covering the plan's affected artifacts with no tier below the highest competing tier for that artifact. This stays possible on a stale plan or a rejected proposal, as evidence only.
+
+**Independence is contextual.** Holding a role makes an actor *eligible to contribute* a judgment: confirm scope or materiality, raise a finding, record an observation, or reject, defer or request changes to a rendering. Whether that actor is *eligible to satisfy an independent verification requirement* depends on the actor, the judgment, its applicable lineage and the requirement. Participation is derived from all retained records, never only the latest: authorship, scope confirmation, materiality judgment (including replaced, competing, overruled and carried forward), adjudication, distinctness determination, settlement reopening, block report, block disposition, adoption and retention. Source participation means all of these except the steward's own acts of adopting, retaining, disposing a block and authorizing a reopening.
+
+| Requirement | Disqualified in the applicable lineage |
+| --- | --- |
+| Adopting steward | Any source participation |
+| Scope and materiality judgments counted toward adoption | The author, unless an independent adjudicator selected that exact record |
+| Scope or materiality adjudicator | Any source participation |
+| Rendering approval | Any participation, including adoption and retention, over every decision that has ever governed the artifact's occurrences in that profile and source |
+| Retention reviewer | Authors and adopting stewards; also the disposing steward |
+| Retaining steward and block-disposing steward | Any source participation |
+| Block-resolution reviewer | Authors; also the reporter and the disposing steward |
+| Distinctness determiner | Any participation (other than earlier determinations) on either proposal or its restatements |
+| Settlement reopening reviewer | Authors; also holders of a rejected position and the authorizing steward |
+
+Unrelated decisions, other profiles and proposals determined distinct contribute no exclusion. Rejecting one revision does not by itself exclude anyone from approving a corrected one, and it never restores independence that was already lost. Release assembly re-checks the independence of every counted rendering review and of each predecessor review a lower tier relies on, in that predecessor's own context. For every decision governing a released occurrence it also re-checks the adopting steward and the counted scope and materiality judgments (or the adjudicator whose selection made them count), as of the adoption. It does not take the earlier gate's word for either. The participation evidence and snapshot history are frozen under the manifest. Replay requires the history to account for every decision in force and its adopting steward, and refuses missing or inconsistent evidence and any counted judgment that was not independent. Alteration is detectable only relative to a manifest ID held outside the bundle: whoever can rewrite both the bundle and the ID can fabricate history. The release re-check covers only decisions that govern a released occurrence; an adoption that removed a policy is not re-checked. Current provisional behaviour, awaiting an owner decision: a judgment is evaluated as of when it was made, so participation recorded afterwards does not retroactively disqualify it.
+
+Conservative exclusion can leave a small reviewer pool with nobody eligible. The result is a recorded stop: appoint another qualified reviewer. Independence is never waived to make progress.
 
 ## 4. Lifecycle and transitions
 
@@ -162,7 +190,7 @@ Attach one durable question to the affected passage, analysis or decision revisi
 
 Distinct observations on the same subject must be preserved under the same inquiry or explicitly related inquiries; deduplicate only identical attributed evidence, not merely a shared target. A qualified reviewer can raise an explicit blocking finding on exact active scope, independent of the ordinary inquiry state. The steward with independent qualified review can suspend, resolve/retain, supersede or withdraw; a withdrawal preserves a blocking tombstone until a qualified resolution or authorized successor, never silent fallback. Resolution must reference the blocker and affected scope. Ordinary accepted inquiries leave otherwise eligible work available. A qualified blocking concern fences affected assignments/releases, not the entire other edition. Deferral or unresolved appeal is a recorded stop, not automatic permission. A first fixture may model the conservative block/resolve/withdraw path while full exception and appeal adjudication remains unimplemented; reject unsupported relation operations rather than invent precedence.
 
-There is no automatic majority vote. A second qualified independent reviewer or agreed appeal authority may adjudicate a material dispute. Until resolved:
+There is no automatic majority vote. A second qualified independent reviewer or agreed appeal authority may adjudicate a material dispute. Independence is judged over the applicable lineage (§3.3), and a settled scope conflict is reopened only by authorized reconsideration, never by a later confirmation or a new proposal. Until resolved:
 
 - Retain a previously defensible policy only where qualified authority determines it remains warranted and no unresolved blocking source defect exists.
 - If multiple readings are admissible, select or annotate alternatives under the edition's adopted policy and required review; a footnote cannot repair unsupported main text.
@@ -271,9 +299,11 @@ Use a local deterministic state machine with JSON records (or an in-memory model
 | Command | Contract |
 | --- | --- |
 | propose(payload, actor) | Creates immutable non-effective proposal |
-| confirm_scope(proposal_ref, manifest, reviewer, replaces) / adjudicate_scope | Confirms exact partition, explicitly replaces own uncontested confirmation or records competing/unresolved scope; independent disposition of exact conflicts |
+| confirm_scope(proposal_ref, manifest, reviewer, replaces) / adjudicate_scope | Confirms exact partition, explicitly replaces own uncontested confirmation or records competing/unresolved scope; independent disposition of exact conflicts, recorded as a settlement |
+| reopen_scope_settlement(settlement, steward, reviewer, reason) / scope_settlements(ref) | Authorized reconsideration of one settlement; history retained (§3.3) |
+| determine_distinct(ref, prior, reviewer, reason) | Independent, recorded separation of two proposals on one rule key (§3.3) |
 | preview_impact(proposal_ref, scope_ref, expected_head, artifact_index) | Reproducible counterfactual delta and minimum tiers with blockers |
-| confirm_materiality(plan, tiers, reviewer, replaces) / adjudicate_materiality | Exact effective qualified tier selection; conflicting or stale judgments cannot authorize adoption |
+| confirm_materiality(plan, tiers, reviewer, replaces) / adjudicate_materiality | Exact effective qualified tier selection, or an independent judgment at least as high as every competing one; conflicting or stale judgments cannot authorize adoption |
 | adopt(proposal_ref, impact_ref, materiality_review, steward, expected_head) | Checks role, effective scope/materiality, head and artifact revision freshness; changes governance but not rendering approvals |
 | request_reconsideration(ref, reason, actor), accept/retain/supersede | Separate inquiry with authorized disposition (§4) |
 | resolve(snapshot, profile, source, occurrence, rule_key) | Exact active refs, non-applicability or blocker |
@@ -316,6 +346,16 @@ Record exact preconditions, authorized actor, expected output/refusal, and resul
 | T25 | Unauthorized/stale/blocked mutation attempts; partial authorization | No effective state or release eligibility changes on refusal; exact authorized omission only |
 | T26 | Exhaustive small scope transitions and mixed-scope cascade | Independently calculated delta/tier/identity oracle; no profile spillover |
 
+Lineage and independence (§3.3):
+
+| ID | Scenario | Observable result |
+| --- | --- | --- |
+| T32 | Re-propose, reject-then-repropose, sibling or successor revision after an escalation, conflict, unresolved scope or finding | Escalations, conflicts, unresolved scope and findings still bind where they overlap; distinct, unrelated and unaffected work proceeds |
+| T33 | Reclassify a settled occurrence by replacement, new ref or earlier confirmation; reopen it | Refused without authorized reconsideration; reopening restores the conflict for a fresh adjudicator; uncontested occurrences remain revisable |
+| T34 | Overruled, inherited or carried-forward participants act as adopting steward, adjudicator, retention or block reviewer; author's own confirmation is counted | Refused by requirement; qualified actors remain eligible for unrelated decisions |
+| T35 | Excluded authority rejects then approves; adopting steward or retention participant approves a rendering | Approval refused, negative dispositions accepted; no exclusion from unrelated, other-profile or distinct proposals |
+| T36 | Non-independent review, adoption or counted source judgment placed past its gate; lower tier relying on a non-independent review; altered or missing participation evidence | Compilation and frozen replay refuse with stable codes |
+
 Additional contract acceptance targets (not implemented by declaring them in this RFD):
 
 | ID | Scenario | Observable result |
@@ -341,6 +381,8 @@ Accept or revise the proposed role boundaries, active-versus-historical semantic
 This RFD does not ratify a specific rendering or license, appoint a real steward, authorize a Bible edition, or supersede publication gates. Its contribution is an executable decision contract to test.
 
 ### Revision history
+
+- **0.4 — December 29, 2026:** Make lineage survival, settled scope conflicts and contextual independence explicit (§3.3) after adversarial review showed re-proposal, uncontested replacement and role-only checks could evade them. Adds distinctness determination and settlement reconsideration, release-time independence evidence and tests T32–T36. Earlier commitments are tightened, not withdrawn.
 
 - **0.3 — December 29, 2026:** Clarify composition of profile obligations, scope-confirmed lexical decisions and external imports; require explicit cross-dimension conflict resolution and dependency-sensitive reuse, and add future acceptance targets T27–T31. Existing lifecycle semantics, fixtures and acceptance tests are retained.
 

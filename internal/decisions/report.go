@@ -31,6 +31,13 @@ type ImpactReport struct {
 	Delta                []PlanDelta      `json:"delta"`
 	AffectedArtifacts    []ReportArtifact `json:"affected_artifacts"`
 	ReviewerMinutes      *int             `json:"reviewer_minutes"` // unknown, never invented
+	Distinctness         []ReportDistinct `json:"distinctness"`
+}
+
+// ReportDistinct is a distinctness determination the plan relied on.
+type ReportDistinct struct {
+	ID string `json:"id"`
+	Distinctness
 }
 
 // ImpactReport describes a recorded plan; materialityID may be empty.
@@ -59,6 +66,10 @@ func (l *Ledger) ImpactReport(planID, materialityID string) (ImpactReport, error
 		InheritedMateriality: plan.InheritedMateriality, IncludedOccurrences: slices.Clone(scope.Included),
 		ExcludedOccurrences: slices.Clone(scope.Excluded), UnresolvedOccurrence: slices.Clone(scope.Unresolved),
 		AffectedOccurrences: []string{}, Delta: plan.Delta, AffectedArtifacts: []ReportArtifact{},
+		Distinctness: []ReportDistinct{},
+	}
+	for _, id := range plan.Distinctness {
+		r.Distinctness = append(r.Distinctness, ReportDistinct{id, l.distinctness[id]})
 	}
 	changed := map[string]bool{}
 	for _, d := range plan.Delta {

@@ -53,10 +53,11 @@ python3 -m prototype.go_conformance > /tmp/freely-fixtures.json
 go run ./cmd/freely fixture-check < /tmp/freely-fixtures.json
 ```
 
-The exporter dynamically evaluates 45 cases with the existing Python reference,
+The exporter dynamically evaluates 47 cases with the existing Python reference,
 including exact occurrence deltas, old/new refs, artifact IDs and minimum tiers,
-not just total counts. Two cases explicitly assert fail-closed behavior for
-unsupported materiality history and blocked preview. Core Go tests have separate
+not just total counts. Four cases explicitly assert fail-closed behavior for
+unsupported materiality history, lineage history, settled scope and blocked
+preview. Core Go tests have separate
 small expected outputs and tamper checks. No fixture approval establishes real
 authority. The synthetic snapshot digest and reference-format proposal/scope hashes
 match for this restricted encoding; don't claim general canonical JSON or
@@ -71,7 +72,10 @@ immutable records, proposal disposition, scope and materiality confirmation and
 adjudication, impact planning with inherited materiality, reconsideration,
 adoption, exact resolution, blocking findings and their disposition (retained,
 withdrawn tombstone, resolved by successor), rendering review bound to the exact
-governing decisions, and the dependency-history minimum review tier. Release
+governing decisions, and the dependency-history minimum review tier, plus
+decision lineage, scope settlements, distinctness, reconsideration and contextual
+independence ([engineering decision 0002](decisions/0002-decision-lineage-and-independence.md),
+RFD 0002 §3.3). Release
 assembly, export and replay are not ported. It is in-memory, unauthenticated and not safe for
 concurrent use. Fixture success is engineering evidence only.
 
@@ -80,17 +84,20 @@ python3 -m prototype.go_trace_conformance > /tmp/freely-traces.json
 go run ./cmd/freely trace-check < /tmp/freely-traces.json
 ```
 
-The exporter wraps the unmodified Python `Ledger` from outside, runs the existing
+The exporter wraps the Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
 result digest or refusal code, and a canonical state digest afterwards. Go must
 match every step. A trace reaching an unported operation (`authorize_partial`,
 `compile_candidate`, `export_release`, `replay`) is reported as truncated there,
-never as passed; any other unknown operation is a failure. Currently 103 traces
-pass in full and 23 are truncated, all at `compile_candidate`, so reference
+never as passed; any other unknown operation is a failure. A ledger on which a
+test replaces a gate is no longer the reference and is left out of the export
+(currently four). Currently 153 traces
+pass in full and 30 are truncated, all at `compile_candidate`, so reference
 scenarios after that point are **not yet compared**. These include the reference
 T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
 acceptance rows are not fully compared until part 3, which must reach zero
-truncated traces.
+truncated traces. Comparison is against a corrected reference: a known defect is
+fixed there and tested with independent expectations, never pinned as parity.
 
 One deliberate difference: input that the restricted encoding cannot represent
 (non-ASCII text) is refused as `unsupported_fixture_encoding`, without mutation,
@@ -109,49 +116,36 @@ where the Python model accepts it. It is checked after every reference gate.
 | T18 | Partial: scoped block, withdrawal tombstone and profile isolation for assignments and review. Release refusal deferred |
 | T25 | Partial: unauthorized, stale and blocked mutation refusal, adoption and rendering independence. Partial authorization deferred |
 | T20, T24 | Deferred to #17 part 3 |
+| T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader, release and profile-composition consequences beyond the ledger are not exercised |
+| T36 | Partial: Python compiler and frozen replay only. Go has no compiler; part 3 must port these checks and tests |
 | T27–T31 | Deferred (#18 onward) |
 
 ## Discrepancies needing an owner decision
 
-The Go ledger reproduces the reference in each case below; none has been resolved.
-Each is pinned by an adversarial trace, so a future decision is a visible change.
+The seven lineage, settlement and independence defects previously listed here
+were ruled defects and are corrected in the reference and in Go. What remains is
+a limit or an open question, not accepted behaviour to preserve; see
+[engineering decision 0002](decisions/0002-decision-lineage-and-independence.md).
 
-1. **Escalation is keyed by proposal ref.** Re-proposing identical content under
-   a new ref inherits no earlier escalated materiality and is not blocked by the
-   old ref's unresolved materiality conflict. RFD 0002 §3.1 speaks of replanning
-   "the same proposal"; it forbids evading a qualified escalation
-   (`renamed_proposal_after_escalation`).
-2. **An adjudicated scope can be overwritten by one reviewer.** After independent
-   adjudication, the author of the selected confirmation may replace it with any
-   partition, including the rejected one, without a new adjudication
-   (`overwritten_adjudication`).
-3. **Steward independence covers only the adopting plan's authorities.** A steward
-   who authored an inherited escalation, or a judgment that lost adjudication, may
-   adopt, and is absent from the recorded adopted authority that later rendering
-   independence checks use (`inherited_escalation_author_adopts`,
-   `overlapping_steward`).
+1. **Excluded occurrences.** May whoever judged an occurrence outside a
+   decision's scope approve its rendering? No decision has governed it.
+2. **Later participation and unreleased approvals.** A review is judged as of
+   when it was made. Should later participation invalidate it before release?
+3. **Inherited escalations have no release path,** including an author's
+   `material=True` on a rejected proposal.
+4. **Own-adoption challenges.** The adopting steward may decline a challenge to
+   their own adoption.
+5. **Role-only acts.** Declining an inquiry, a partial outcome and inquiry
+   custody (and release custody) check roles only.
+6. **Reopened settlements on adopted decisions** let a successor reclassify with
+   no further adjudication.
+7. **Rule-key choice.** Lineage does not cross rule keys, profiles or sources. A
+   proposer choosing a new rule key for the same subject starts a new lineage.
+8. **Reworded values** are distinct text; separating one still needs an
+   independent human determination, which is permanent and can lift a settlement
+   lock.
 
-The following were observed while porting blockers and review. Each is an open
-item in the reference, not an accepted behaviour; Go currently matches it.
-
-4. **A negative review discards the reviewed interval.** The history walk starts
-   only from an approval, and a negative disposition needs no independence. Any
-   source authority from the reviewed interval whose decision no longer governs
-   the artifact (for example D@2's once D@3 is adopted, or any after all policy
-   is removed) is refused approval, but can record `rejected` and then approve
-   at full tier.
-   This is not pinned by a test.
-5. **The adopting steward is not an adopting authority.** `adopted_authority`
-   holds source reviewers and adjudicators only, so a steward with a rendering
-   grant may approve renderings under a decision they adopted. Not pinned.
-6. **Retention of a successor under a predecessor's block.** A finding stays
-   keyed to the superseded decision, so its successor's inquiry may be retained
-   while the finding still blocks the same occurrences. Resolution stays
-   blocked. Not pinned.
-7. **A later successor can strand a finding.** After D@2 supersedes blocked D@1
-   and D@3 supersedes D@2, the D@1 finding cannot be retained, withdrawn or
-   resolved by successor, so its occurrences stay blocked. This fails closed and
-   is pinned (`later_successor_strands_block`).
+The fixture Preview refuses lineage history rather than implementing it.
 
 | Fixture slice coverage | Outside the fixture slice |
 | --- | --- |

@@ -46,6 +46,7 @@ type Plan struct {
 	PriorReviews         []PriorReview `json:"prior_reviews"`
 	Delta                []PlanDelta   `json:"delta"`
 	Affected             []PlanTier    `json:"affected"`
+	Distinctness         []string      `json:"distinctness"` // determinations naming this proposal
 }
 
 // ID is the content address of the plan.
@@ -71,5 +72,6 @@ func (p Plan) clone() Plan {
 		p.Delta[i].Old, p.Delta[i].New = slices.Clone(p.Delta[i].Old), slices.Clone(p.Delta[i].New)
 	}
 	p.Affected = slices.Clone(p.Affected)
+	p.Distinctness = slices.Clone(p.Distinctness)
 	return p
 }

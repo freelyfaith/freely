@@ -20,6 +20,7 @@ func (l *Ledger) Propose(p Proposal) error {
 	p.Supersedes = clonePtr(p.Supersedes)
 	l.proposals[p.Ref] = p
 	l.states[p.Ref] = "proposed"
+	l.participate(Participation{p.Ref, p.Author, authored, ""})
 	return nil
 }
 

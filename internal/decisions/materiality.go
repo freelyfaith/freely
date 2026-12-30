@@ -66,6 +66,7 @@ func (l *Ledger) ConfirmMateriality(planID, reviewer string, tiers map[string]in
 		return "", err
 	}
 	l.materiality[id], l.materialityHeads[planID] = judgment, next
+	l.participate(Participation{p.Ref, reviewer, assessed, ""})
 	return id, nil
 }
 
@@ -73,8 +74,23 @@ func (l *Ledger) ConfirmMateriality(planID, reviewer string, tiers map[string]in
 // settles evidence and never makes that plan adoptable again. The selection may
 // not fall below any competing judgment.
 func (l *Ledger) AdjudicateMateriality(planID, selected string, expected []string, reviewer, reason string) (string, error) {
+	return l.AdjudicateMaterialityAt(planID, &selected, expected, nil, reviewer, reason)
+}
+
+// AdjudicateMaterialityAt either selects one competing judgment (tiers nil) or,
+// with no selection, records a new one at or above all of them. The latter
+// covers judgments that each exceed the other somewhere, which no selection
+// could settle without lowering a tier.
+func (l *Ledger) AdjudicateMaterialityAt(planID string, selected *string, expected []string,
+	tiers map[string]int, reviewer, reason string) (string, error) {
 	plan, ok := l.plans[planID]
-	chosen, known := l.materiality[selected]
+	var id string
+	var chosen Materiality
+	known := true
+	if tiers == nil {
+		id = value(selected)
+		chosen, known = l.materiality[id]
+	}
 	if !ok || !known {
 		return "", refuse("unknown_plan_or_judgment")
 	}
@@ -82,8 +98,24 @@ func (l *Ledger) AdjudicateMateriality(planID, selected string, expected []strin
 	if err := l.grant(reviewer, "source_reviewer", p.Profile, p.Source, true); err != nil {
 		return "", err
 	}
-	if !l.pending(p.Ref) {
+	if !l.open(p.Ref) {
 		return "", refuse("not_proposed")
+	}
+	if tiers != nil {
+		if selected != nil {
+			return "", refuse("stale_or_invalid_conflict")
+		}
+		if len(tiers) != len(plan.Affected) {
+			return "", refuse("invalid_tier_downgrade_or_coverage")
+		}
+		chosen = Materiality{Plan: planID, Reviewer: reviewer, Tiers: []PlanTier{}}
+		for _, affected := range plan.Affected {
+			tier, ok := tiers[affected.ID]
+			if !ok || tier < Mechanical || tier > Full {
+				return "", refuse("invalid_tier_downgrade_or_coverage")
+			}
+			chosen.Tiers = append(chosen.Tiers, PlanTier{affected.ID, tier})
+		}
 	}
 	current := l.materialityHeads[planID]
 	for _, r := range current {
@@ -91,10 +123,21 @@ func (l *Ledger) AdjudicateMateriality(planID, selected string, expected []strin
 			return "", refuse("invalid_tier_downgrade_or_coverage")
 		}
 	}
-	if err := adjudicate(l.materiality, current, selected, expected, reviewer, reason); err != nil {
+	candidate := id
+	if tiers != nil {
+		var err error
+		if id, err = Digest(chosen); err != nil {
+			return "", err
+		}
+		// A new judgment is not among the competitors, which must still be exact.
+		if len(current) > 0 {
+			candidate = current[0]
+		}
+	}
+	if err := l.adjudicable(current, candidate, expected, reviewer, reason, p.Ref); err != nil {
 		return "", err
 	}
-	l.materialityHeads[planID] = []string{selected}
-	l.planAdjudicator[planID] = reviewer
-	return selected, nil
+	l.materiality[id], l.materialityHeads[planID] = chosen, []string{id}
+	l.selectAdjudicated(p.Ref, id, reviewer)
+	return id, nil
 }

@@ -89,6 +89,7 @@ type Fixture struct {
 	Scopes           map[string]Scope    `json:"scopes"`
 	ScopeHeads       map[string][]string `json:"scope_heads"`
 	PriorMateriality []string            `json:"prior_materiality_proposals"`
+	Settled          []string            `json:"settled_scope_proposals"`
 	Findings         map[string]Finding  `json:"findings"`
 	Artifacts        []Artifact          `json:"artifacts"`
 }
@@ -281,7 +282,7 @@ func (f Fixture) validate() error {
 	if f.Kind != FixtureKind {
 		return refuse("unsupported_fixture_kind")
 	}
-	if f.PriorMateriality == nil || f.ScopeHeads == nil || f.States == nil {
+	if f.PriorMateriality == nil || f.Settled == nil || f.ScopeHeads == nil || f.States == nil {
 		return refuse("incomplete_fixture_history")
 	}
 	if len(f.Universes) == 0 || !unique(f.Profiles) || !matches(f.Universes, f.Snapshot.SourceDigest) || !matches(f.Snapshot, f.Head) {
@@ -427,6 +428,33 @@ func minimum(old, new []Decision, material bool) int {
 	return t
 }
 
+// lineageHistory reports settled scope on the rule key, or anything an
+// unadopted proposal on it leaves behind. This slice implements neither
+// inheritance nor distinctness, so it refuses rather than ignore them.
+func (f Fixture) lineageHistory(p Proposal) bool {
+	for ref, q := range f.Proposals {
+		if q.Profile != p.Profile || q.Source != p.Source || q.Rule != p.Rule {
+			continue
+		}
+		if contains(f.Settled, ref) {
+			return true
+		}
+		state := f.States[ref]
+		if ref == p.Ref || (state != "proposed" && state != "deferred" && state != "rejected") {
+			continue
+		}
+		if q.Material || contains(f.PriorMateriality, ref) || len(f.ScopeHeads[ref]) > 1 {
+			return true
+		}
+		for _, head := range f.ScopeHeads[ref] {
+			if len(f.Scopes[head].Unresolved) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Preview computes the minimum structural tier only for a single prospective
 // transition with no prior materiality history. It is NOT an adoption-ready
 // ImpactPlan, and does not implement inherited escalation or requalification.
@@ -450,6 +478,9 @@ func (f Fixture) Preview(req Request) (Impact, error) {
 	p, s, err := f.policy(req.Proposal, req.Scope)
 	if err != nil {
 		return Impact{}, err
+	}
+	if f.lineageHistory(p) {
+		return Impact{}, refuse("unsupported_lineage_history")
 	}
 	heads := f.ScopeHeads[p.Ref]
 	if len(heads) > 1 {
