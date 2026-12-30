@@ -13,12 +13,12 @@ import unittest
 from unittest import mock
 
 from prototype.decision_lifecycle import (
-    Artifact, FULL, Ledger, MECHANICAL, Refusal, TARGETED, _History, _binding_at, _check_named_reviews,
+    Artifact, FULL, Ledger, MECHANICAL, Refusal, TARGETED, _History, _Transitions, _binding_at, _check_named_reviews,
     _check_rendering_independence, _check_scope, _profile_decisions, digest, encoded, replay_frozen,
 )
 from prototype.go_release_conformance import renamed
 from test_lineage_and_independence import (
-    R1, R2, R3, R4, R5, S, adopt, grant, proposal, review, scope, successor, world,
+    R1, R2, R3, R4, R5, R6, S, adopt, grant, proposal, review, scope, successor, world,
 )
 from test_release_closure import compile_release, historical, readdressed
 
@@ -354,6 +354,119 @@ def reviewed_again():
     successor(l, "D@2", "B", "D@1")
     first = review(l, "P:g1")
     record, cut = json.loads(encoded(l._reviews[first])), l._review_cuts[first]
+    return first, record, cut, exported(l)
+
+
+STEWARD2 = (grant("stew2", "steward"), grant("stew2", "source_reviewer"))
+# What stew2 does wrong, after the counted reviews or before them. Each act is
+# (finding, reporter) or (finding, steward, reviewer); `free` is who really did it.
+STEWARD_LIFTS = {
+    "S1_its_own_finding": (False, lambda free: (("F1", free), ("F1", "stew2", R4))),
+    "S2_its_own_finding_having_lifted_another": (
+        True, lambda free: (("F1", R5), ("F1", "stew2", R4), ("F2", free), ("F2", "stew2", R4))),
+    "S4_another_finding_on_a_decision_it_reported": (
+        False, lambda free: (("F1", free), ("F2", R5), ("F1", "steward", R4), ("F2", "stew2", R4))),
+    "S5_another_finding_having_reviewed_the_lift_of_one": (
+        False, lambda free: (("F1", R5), ("F2", R5), ("F1", "steward", free), ("F2", "stew2", R4))),
+}
+
+
+def steward_lifts(name, free):
+    """A ledger in which `free` does what would bar stew2, and what it would count."""
+    before, acts = STEWARD_LIFTS[name][0], STEWARD_LIFTS[name][1](free)
+    l, ids, refs = world(*RENDERS, *STEWARD2), {}, None
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    if not before:
+        refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    for finding, *who in acts:
+        if len(who) == 1:
+            ids[finding] = l.report_block("D@1", ["g1"], who[0], "synthetic " + finding, l.head)
+        else:
+            l.resolve_block(ids[finding], *who, "synthetic", l.head)
+    return l, refs
+
+
+def lifts_elsewhere():
+    """stew2 reports on E@1, under another rule, and lifts a finding on D@1."""
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("E@1", rule="other"), ("unrelated",), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("E@1", ["unrelated"], "stew2", "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
+    return exported(l)
+
+
+def lifts_beside(undivided=False, counted_after=True, unclear=False, free="stew2"):
+    """`free` reports on D@9, which steward lifts; then stew2 lifts a finding on D@1.
+
+    Both decisions are in force throughout, so the first finding fits either. They
+    share a rule, and are distinguished unless `undivided`; or with `unclear`, D@9
+    is under another rule. stew2 had lifted one before, so the log shows no more.
+    """
+    l, refs = world(*RENDERS, *STEWARD2), None
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic first", l.head), "stew2", R4, "synthetic", l.head)
+    adopt(l, proposal("D@9", "Z", rule="other" if unclear else "phrase"), ("unrelated",), scoper=R1, assessor=R3)
+    if not (undivided or unclear):
+        l.determine_distinct("D@1", "D@9", R6, "synthetic")
+    if not counted_after:
+        refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    l.resolve_block(l.report_block("D@9", ["unrelated"], free, "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
+    return exported(l, refs)
+
+
+def lifts_under_two_rules():
+    """R2's finding fits D@1 and E@1, on different rules. stew2 lifts it after the counted reviews."""
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    adopt(l, proposal("E@1", rule="other"), scoper=R1, assessor=R3)
+    refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    l.resolve_block(l.report_block("D@1", ["g1"], R2, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
+    return exported(l, refs)
+
+
+def reports_after_lifting():
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@1", ["g1"], R5, "synthetic", l.head), "stew2", R4, "synthetic", l.head)
+    l.resolve_block(l.report_block("D@1", ["g1"], "stew2", "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    return exported(l)
+
+
+def lifts_for_the_ancestor():
+    """R2 reports on D@2; stew2 then resolves a finding on D@1, which D@2 superseded. P:g1 was reviewed before."""
+    l = world(*RENDERS, *STEWARD2)
+    adopt(l, proposal("D@1"), ("unrelated",), scoper=R1, assessor=R3)
+    old = l.report_block("D@1", ["unrelated"], R5, "synthetic", l.head)
+    successor(l, "D@2", "B", "D@1", ("unrelated",), scoper=R1, assessor=R3)
+    counted = review(l, "P:g1")
+    l.resolve_block(l.report_block("D@2", ["unrelated"], R2, "synthetic", l.head), "steward", R4, "synthetic", l.head)
+    l.resolve_block(old, "stew2", R4, "synthetic", l.head, "resolved_by_successor")
+    part = l.authorize_partial(l.head, "P", S, ["P:g1"], "steward", "synthetic")
+    return l.export_release(l.compile_candidate(
+        l.head, "P", S, ["P:g1"], [counted], "release-custodian", partial_scope=part))
+
+
+def undeclared():
+    """A partial release discloses that P:g1b, which D@1 also reaches, is left out."""
+    l = world(*RENDERS)
+    l.register_artifact(Artifact("P:g1b", "P", S, ("g1",)))
+    adopt(l, proposal("D@1"))
+    refs = {a: review(l, a) for a in ("P:g1", "P:unrelated")}
+    part = l.authorize_partial(l.head, "P", S, list(refs), "steward", "synthetic")
+    return l.export_release(l.compile_candidate(
+        l.head, "P", S, list(refs), list(refs.values()), "release-custodian", partial_scope=part))
+
+
+def blocked_since_reviewed():
+    """P:g1 is reviewed, D@2 is adopted, a finding on its one occurrence is raised and lifted."""
+    l = world(*RENDERS)
+    adopt(l, proposal("D@1"), scoper=R1, assessor=R3)
+    first = review(l, "P:g1")
+    record, cut = json.loads(encoded(l._reviews[first])), l._review_cuts[first]
+    successor(l, "D@2", "B", "D@1", scoper=R1, assessor=R3)
+    l.resolve_block(l.report_block("D@2", ["g1"], R2, "synthetic", l.head), "steward", R4, "synthetic", l.head)
     return first, record, cut, exported(l)
 
 
@@ -774,6 +887,52 @@ def cases():
              DECISION if name == "later_recorded" else None, frozen,
              lambda b: rename(b, "D@9", R3, "scoped", "stew2"))
 
+    def by_stew2(b):
+        """stew2 did what R2 did about findings."""
+        for s in b["independence"]["ancestry"].values():
+            s["disposition"][2:4] = ["stew2" if s["disposition"][0] != "adopt" and x == R2 else x
+                                     for x in s["disposition"][2:4]]
+        for x in b["independence"]["log"]:
+            if x[1] == R2 and x[2] in ("reported", "block_reviewed"):
+                x[1] = "stew2"
+
+    for name in STEWARD_LIFTS:
+        frozen = exported(*steward_lifts(name, R2))
+        case("control_" + name, None, frozen)
+        case("A11_a_steward_lifts_" + name, DECISION, frozen, by_stew2)
+    case("control_a_steward_who_reported_under_another_rule", None, lifts_elsewhere())
+    case("control_a_steward_who_may_have_reported_under_another_rule", None, lifts_beside(unclear=True))
+    case("control_a_steward_who_reported_on_a_distinct_proposal", None, lifts_beside())
+    case("A11_a_steward_lifts_its_own_finding_whichever_decision_it_concerned", DECISION,
+         lifts_under_two_rules(), by_stew2)
+    case("control_a_steward_who_reports_after_lifting", None, reports_after_lifting())
+    case("A11_a_steward_lifts_beside_a_sibling_it_reported", DECISION, lifts_beside(undivided=True, free=R2), by_stew2)
+    # The two may have been determined distinct since the last counted position.
+    case("limit_a_sibling_reported_after_everything_counted", None,
+         lifts_beside(undivided=True, counted_after=False, free=R2), by_stew2)
+    case("A11_a_steward_lifts_for_the_ancestor_of_what_it_reported", DECISION, lifts_for_the_ancestor(), by_stew2)
+
+    frozen = undeclared()
+    case("control_an_artifact_left_out_is_disclosed", None, frozen)
+
+    def undisclosed(b):
+        b["partial"] = b["manifest"]["partial_scope"] = b["manifest"]["partial_reason"] = None
+    case("a_full_release_leaves_out_an_artifact_a_plan_names", EVIDENCE, frozen, undisclosed)
+
+    prior, prior_record, prior_cut, frozen = blocked_since_reviewed()
+    case("control_blocked_since_reviewed", None, frozen)
+
+    def only_the_change(b, **changes):
+        h = adoption(b, "D@2")[0]
+        by_reviewer(b, "rendering-reviewer", transitions=[
+            [h, *b["independence"]["ancestry"][h]["disposition"][1:3]]], **changes)
+    case("A13_a_full_review_passes_over_a_lifted_block_on_its_only_occurrence", EVIDENCE, frozen, only_the_change)
+
+    def targeted_past_it(b):
+        b["independence"]["reviews"][prior], b["independence"]["cuts"][prior] = prior_record, prior_cut
+        only_the_change(b, tier=TARGETED)
+    case("A13_a_targeted_review_passes_over_a_lifted_block_on_its_only_occurrence", CHAIN, frozen, targeted_past_it)
+
     # The chain, transition by transition.
     def mid(change):
         """Alter the snapshot before the last."""
@@ -1083,6 +1242,17 @@ NAMED = (
     ("replaced_an_older_one", False, [[1, True, "p"], [2, True, "q"]], [[4, "r"]], "p"),
 )
 
+# (name, what is known, included occurrences of each scope a finding can lie in, whether it covered it whole)
+# of an artifact holding a and b; a scope whose first occurrence is Q or x is on another profile or source.
+REACHED = (
+    ("inside", True, [["a"]], False), ("exactly", True, [["a", "b"]], False), ("outside", False, [["c"]], False),
+    ("partly", None, [["a", "c"]], False), ("partly_but_whole", True, [["a", "c"]], True),
+    ("another_profile", False, [["Q", "a"]], True), ("another_source", False, [["x", "a"]], True),
+    ("inside_either", True, [["a"], ["b"]], False), ("inside_or_outside", None, [["a"], ["c"]], False),
+    ("outside_or_inside", None, [["c"], ["a"]], False), ("outside_either", False, [["c"], ["d"]], False),
+    ("inside_or_partly", None, [["a"], ["b", "c"]], False),
+)
+
 SCOPE = {"proposal": "A", "profile": "P", "source": S, "included": ["g1"], "excluded": ["g2", "g3"], "unresolved": [],
          "reviewer": R1, "source_digest": "s", "replaces": None}
 SCOPES = (("control", True, {}), ("profile", False, {"profile": "Q"}), ("source", False, {"source": "x"}),
@@ -1107,6 +1277,11 @@ def vectors():
                            "plans": [{"depth": d, "listed": listed, "named": named} for d, listed, named in plans],
                            "made": [{"depth": d, "ref": ref} for d, ref in made]}
                           for name, genuine, plans, made, prior in NAMED],
+        "reached": [{"name": name, "touched": touched, "whole": whole,
+                     "artifact": {"id": "P:ab", "profile": "P", "source": S, "occurrences": ["a", "b"]},
+                     "scopes": [{**SCOPE, "included": included, "profile": "Q" if included[0] == "Q" else "P",
+                                 "source": "x" if included[0] == "x" else S} for included in scopes]}
+                    for name, touched, scopes, whole in REACHED],
         "scopes": [{"name": name, "genuine": genuine, "proposal": p, "universe": ["g1", "g2", "g3"],
                     "scope": {**SCOPE, "proposal_digest": digest(p), **changes}}
                    for name, genuine, changes in SCOPES]}))
@@ -1145,6 +1320,12 @@ class ReleaseRecordTests(unittest.TestCase):
         for name, genuine, plans, made, prior in NAMED:
             self.checked(name, None if genuine else EVIDENCE, _check_named_reviews, plans, made, prior)
 
+    def test_T44_whether_a_lifted_finding_reached_an_artifact(self):
+        for x in vectors()["reached"]:
+            with self.subTest(x["name"]):
+                known = _Transitions({"adoptions": {}}, {}, {"f": (x["scopes"], x["whole"])})
+                self.assertIs(known._reached("f", x["artifact"]), x["touched"])
+
     def test_T44_each_scope_rule(self):
         for x in vectors()["scopes"]:
             self.checked(x["name"], None if x["genuine"] else EVIDENCE, _check_scope, x["scope"], x["proposal"],
@@ -1178,6 +1359,21 @@ class ReleaseRecordTests(unittest.TestCase):
                 with self.assertRaisesRegex(Refusal, "^independent_governing_judgment_required$"):
                     compile_release(l, refs=refs)
                 self.assertFalse(l._manifests)
+
+    def test_T44_A11_compile_refuses_a_steward_lifting_what_it_took_part_in(self):
+        for name in STEWARD_LIFTS:
+            with self.subTest(name):
+                with self.assertRaisesRegex(Refusal, "^independent_block_(disposition|review)_required$"):
+                    steward_lifts(name, "stew2")
+                gate = Ledger.resolve_block
+
+                def unchecked(l, *args):
+                    with mock.patch.object(l, "_independent", lambda *a, **k: ()):
+                        return gate(l, *args)
+                with mock.patch.object(Ledger, "resolve_block", unchecked):
+                    l, refs = steward_lifts(name, "stew2")
+                with self.assertRaisesRegex(Refusal, "^independent_governing_judgment_required$"):
+                    compile_release(l, refs=refs)
 
     # --- genuine histories that look irregular ----------------------------------------
 

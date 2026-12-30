@@ -40,6 +40,13 @@ type forgeries struct {
 			Ref   string `json:"ref"`
 		} `json:"made"`
 	} `json:"named_reviews"`
+	Reached []struct {
+		Name     string   `json:"name"`
+		Touched  *bool    `json:"touched"`
+		Whole    bool     `json:"whole"`
+		Artifact Artifact `json:"artifact"`
+		Scopes   []Scope  `json:"scopes"`
+	} `json:"reached"`
 	Scopes []struct {
 		Name     string   `json:"name"`
 		Genuine  bool     `json:"genuine"`
@@ -53,7 +60,8 @@ func forged(t *testing.T) forgeries {
 	t.Helper()
 	var f forgeries
 	ok(t, json.Unmarshal(must(os.ReadFile("../../tests/fixtures/releases/forged-histories.json")), &f))
-	if len(f.Cases) < 100 || len(f.Logs) < 30 || len(f.NamedReviews) < 13 || len(f.Scopes) < 11 {
+	if len(f.Cases) < 100 || len(f.Logs) < 30 || len(f.NamedReviews) < 13 || len(f.Scopes) < 11 ||
+		len(f.Reached) < 12 {
 		t.Fatal("cases are missing")
 	}
 	return f
@@ -95,6 +103,15 @@ func TestEachRuleAboutTheReviewAPlanNames(t *testing.T) {
 	}
 }
 
+func TestWhetherALiftedFindingReachedAnArtifact(t *testing.T) {
+	for _, c := range forged(t).Reached {
+		touched, known := place{c.Scopes, c.Whole}.reached(c.Artifact)
+		if known != (c.Touched != nil) || (known && touched != *c.Touched) {
+			t.Errorf("%s: touched %v, known %v", c.Name, touched, known)
+		}
+	}
+}
+
 func TestEachRuleOfAScope(t *testing.T) {
 	for _, c := range forged(t).Scopes {
 		refuses(t, c.Name, unless(c.Genuine), func() {
@@ -124,6 +141,59 @@ func TestAPredecessorOfFormat2aStandsBeforeItsSuccessor(t *testing.T) {
 	}
 }
 
+// liftUnchecked is what ResolveBlock writes for a finding on D@1, without its checks.
+func liftUnchecked(l *Ledger, id, steward, reviewer string) {
+	l.participate(Participation{"D@1", steward, blockDisposed, ""})
+	l.participate(Participation{"D@1", reviewer, blockReviewed, ""})
+	before := l.head
+	snap := l.snapshots[before].clone()
+	snap.Blockers = slices.DeleteFunc(snap.Blockers, func(x string) bool { return x == id })
+	snap.Predecessor = &before
+	snap.Disposition = []string{"retained", id, steward, reviewer, "synthetic"}
+	l.head = must(Digest(snap))
+	l.snapshots[l.head], l.transitions[l.head] = snap, transition{before: before}
+}
+
+// The log cannot order these acts, or does not hold them; the chain does.
+func TestCompilerRefusesAStewardLiftingWhatItTookPartIn(t *testing.T) {
+	type act struct{ finding, who, reviewer string } // reviewer is blank for a report
+	for name, c := range map[string]struct {
+		reviewedAfter bool
+		acts          []act
+	}{
+		"S1 its own finding": {false, []act{{"1", "s", ""}, {"1", "s", "r4"}}},
+		"S2 its own, having lifted another": {true,
+			[]act{{"1", "r5", ""}, {"1", "s", "r4"}, {"2", "s", ""}, {"2", "s", "r4"}}},
+		"S4 another, having reported one": {false,
+			[]act{{"1", "s", ""}, {"2", "r5", ""}, {"1", "steward", "r4"}, {"2", "s", "r4"}}},
+		"S5 another, having reviewed a lift": {false,
+			[]act{{"1", "r5", ""}, {"2", "r5", ""}, {"1", "steward", "s"}, {"2", "s", "r4"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := releaseWorld(t, g("s", "steward"), g("s", "source_reviewer"),
+				g("r4", "source_reviewer"), g("r5", "source_reviewer"))
+			adoptNew(t, l, prop("D@1", "A", ""), "", "a")
+			refs, ids := approveAll(t, l), map[string]string{}
+			for i, a := range c.acts {
+				if a.reviewer == "" {
+					ids[a.finding] = must(l.ReportBlock("D@1", []string{"a"}, a.who, a.finding, l.Head()))
+					continue
+				}
+				if i == len(c.acts)-1 {
+					if err := l.ResolveBlock(ids[a.finding], a.who, a.reviewer, "synthetic", l.Head(), "retained"); err == nil {
+						t.Fatal("the live gate let it pass")
+					}
+				}
+				liftUnchecked(l, ids[a.finding], a.who, a.reviewer)
+			}
+			if c.reviewedAfter {
+				refs = approveAll(t, l)
+			}
+			refused(t, l, "independent_governing_judgment_required", compileErr(l, refs))
+		})
+	}
+}
+
 // A block lifted past a gate that did not look at who took part.
 func TestCompilerRefusesABlockLiftedByAParticipant(t *testing.T) {
 	for name, who := range map[string][2]string{
@@ -136,15 +206,7 @@ func TestCompilerRefusesABlockLiftedByAParticipant(t *testing.T) {
 			p.Author = "auth1"
 			adoptNew(t, l, p, "", "a")
 			id := must(l.ReportBlock("D@1", []string{"a"}, "r5", "synthetic", l.Head()))
-			// What ResolveBlock writes, without its checks.
-			l.participate(Participation{"D@1", who[0], blockDisposed, ""})
-			l.participate(Participation{"D@1", who[1], blockReviewed, ""})
-			before := l.head
-			snap := l.snapshots[before].clone()
-			snap.Blockers, snap.Predecessor = []string{}, &before
-			snap.Disposition = []string{"retained", id, who[0], who[1], "synthetic"}
-			l.head = must(Digest(snap))
-			l.snapshots[l.head], l.transitions[l.head] = snap, transition{before: before}
+			liftUnchecked(l, id, who[0], who[1])
 			refused(t, l, "independent_governing_judgment_required", compileErr(l, approveAll(t, l)))
 		})
 	}

@@ -270,7 +270,7 @@ func (l *Ledger) CompileCandidate(expected, profile, source string, declared, re
 	for _, id := range snap.Blockers {
 		findings[id] = l.findings[id]
 	}
-	if err := l.recheck(gathered, artifacts, counted, findings); err != nil {
+	if err := l.recheck(gathered, artifacts, omitted, counted, findings); err != nil {
 		return "", err
 	}
 	proofDigest, err := Digest(gathered)
@@ -372,7 +372,7 @@ func (l *Ledger) independenceEvidence(counted []string) (evidence, error) {
 
 // recheck runs the independence and predecessor rules replay will apply, over
 // the evidence about to be frozen: release never relies on an earlier gate.
-func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, counted []string,
+func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, omitted, counted []string,
 	findings map[string]Finding) error {
 	raw, err := parsed(gathered)
 	if err != nil {
@@ -388,10 +388,10 @@ func (l *Ledger) recheck(gathered evidence, artifacts map[string]Artifact, count
 	}
 	chained := false
 	if err := guard("invalid_historical_independence", func() {
-		checkIndependence(raw, read, l.head, artifacts, counted, l.universes, findings,
+		listing := checkIndependence(raw, read, l.head, artifacts, omitted, counted, l.universes, findings,
 			"independent_rendering_review_required", "independent_governing_judgment_required")
 		chained = validReviewChain(read.Reviews, counted, true) &&
-			validReviewTiers(raw, read, l.head, artifacts, counted, findings)
+			validReviewTiers(listing, artifacts, counted)
 	}); err != nil {
 		return err
 	}

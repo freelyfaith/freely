@@ -528,13 +528,15 @@ type transitions struct {
 	raw      any
 	e        proof
 	findings map[string]Finding
+	lifted   map[string]place
 	tiers    map[string]map[string]int
 	order    []string
 	depth    map[string]int
 }
 
-func newTransitions(raw any, e proof, findings map[string]Finding, order []string) *transitions {
-	t := &transitions{raw, e, findings, map[string]map[string]int{}, order, map[string]int{}}
+func newTransitions(raw any, e proof, findings map[string]Finding, lifted map[string]place,
+	order []string) *transitions {
+	t := &transitions{raw, e, findings, lifted, map[string]map[string]int{}, order, map[string]int{}}
 	for h, record := range e.Adoptions {
 		t.tiers[h] = record.Materiality.tiers()
 	}
@@ -544,9 +546,38 @@ func newTransitions(raw any, e proof, findings map[string]Finding, order []strin
 	return t
 }
 
-// relevant is the entry a review lists for h, nil if it lists none. known is false
-// for a finding no longer in force: it is not in the bundle, so whether raising or
-// lifting it reached this artifact cannot be told.
+// place is what the bundle tells of where a finding lay: the scopes it can lie in,
+// and whether it covered the whole of its scope.
+type place struct {
+	scopes []Scope
+	whole  bool
+}
+
+// reached reports whether a finding touched artifact, where that can be told.
+func (p place) reached(artifact Artifact) (touched, known bool) {
+	yes, no, holds := false, false, set(artifact.Occurrences)
+	for _, s := range p.scopes {
+		shared := 0
+		for _, o := range s.Included {
+			if holds[o] {
+				shared++
+			}
+		}
+		switch {
+		case s.Profile != artifact.Profile || s.Source != artifact.Source || shared == 0:
+			no = true
+		case p.whole || shared == len(s.Included):
+			yes = true
+		default:
+			return false, false
+		}
+	}
+	return yes, yes != no
+}
+
+// relevant is the entry a review lists for h, nil if it lists none. A finding no
+// longer in force is not in the bundle: known is false where the scopes it can lie
+// in do not settle whether raising or lifting it reached this artifact.
 func (t *transitions) relevant(h string, artifact Artifact) (entry []any, known bool) {
 	snap := t.e.Ancestry[h]
 	moved := false
@@ -563,11 +594,11 @@ func (t *transitions) relevant(h string, artifact Artifact) (entry []any, known 
 			moved = moved || (!stays && governs(t.e, was[0], was[1], artifact))
 		}
 	default:
-		finding, ok := t.findings[subject]
-		if !ok {
+		if finding, ok := t.findings[subject]; ok {
+			moved = touches(finding, artifact)
+		} else if moved, known = t.lifted[subject].reached(artifact); !known {
 			return nil, false
 		}
-		moved = touches(finding, artifact)
 	}
 	if moved {
 		return []any{h, nil, nil}, true
@@ -615,7 +646,7 @@ type blockAct struct {
 	kind, first, reviewer string
 }
 
-type written struct {
+type writing struct {
 	depth   int
 	targets map[string]bool
 }
@@ -624,16 +655,21 @@ type written struct {
 // done about it. A finding no longer in force is not in the bundle, so its
 // decision is inferred: one must exist that was in force, whose log has each
 // actor's entry in time, and in whose lineage those who lifted the block were
-// independent.
+// independent. It returns where each finding can have lain.
 func checkBlocks(e proof, order, raised []string, blocks map[string][]blockAct, past *history, c clock,
-	findings map[string]Finding, code string) {
-	wrote, revised := map[[2]string][]written{}, map[string]map[string]bool{}
+	findings map[string]Finding, code string) map[string]place {
+	wrote, revised := map[[2]string][]writing{}, map[string]map[string]bool{}
 	revises := func(ref string) map[string]bool {
 		if _, ok := revised[ref]; !ok {
 			revised[ref] = past.ancestors(ref, len(past.log))
 		}
 		return revised[ref]
 	}
+	type entry struct {
+		depth     int
+		who, kind string
+	}
+	concerned, written := map[string]map[string]bool{}, map[string][]entry{}
 	for _, id := range raised {
 		acts := blocks[id]
 		record, bundled := findings[id]
@@ -642,10 +678,6 @@ func checkBlocks(e proof, order, raised []string, blocks map[string][]blockAct, 
 		var possible map[string]bool // nil until the first act
 		if bundled {
 			possible = map[string]bool{record.Target: true}
-		}
-		type entry struct {
-			depth     int
-			who, kind string
 		}
 		entries := []entry{}
 		for _, a := range acts {
@@ -713,21 +745,78 @@ func checkBlocks(e proof, order, raised []string, blocks map[string][]blockAct, 
 				return barred(a.first, "block_disposition") || barred(a.reviewer, "block_review")
 			})
 		})
+		concerned[id], written[id] = possible, entries
+	}
+
+	// The chain also orders acts the log does not: it keeps only the first of
+	// identical entries, and may end before the last. A steward who had raised a
+	// finding, or reviewed the lifting of one, had taken part in its decision.
+	parts := map[string]map[string]int{} // actor -> finding -> depth of the first such part
+	for _, id := range raised {
+		for _, a := range blocks[id] {
+			who := a.reviewer
+			if a.kind == "block" {
+				who = a.first
+			}
+			if parts[who] == nil {
+				parts[who] = map[string]int{}
+			}
+			if _, already := parts[who][id]; !already {
+				parts[who][id] = a.depth
+			}
+		}
+	}
+	// No distinction the log shows could have separated the two by then.
+	joined := func(x, ref string, depth int) bool {
+		if keyOf(past.proposals[x]) != keyOf(past.proposals[ref]) {
+			return false
+		}
+		until := c.until[depth]
+		where, split := past.split[pair(x, ref)]
+		return past.related(x, ref, c.since[depth]) || (until != open && (!split || where >= until))
+	}
+	tookPart := func(steward, id, ref string, depth int) bool {
+		for other, when := range parts[steward] {
+			if when >= depth {
+				continue
+			}
+			apart := func(x string) bool { return !joined(x, ref, depth) }
+			if other == id || !slices.ContainsFunc(keys(concerned[other]), apart) {
+				return true
+			}
+		}
+		return false
+	}
+	lifted := map[string]place{}
+	for _, id := range raised {
+		acts, possible := blocks[id], maps.Clone(concerned[id])
+		maps.DeleteFunc(possible, func(ref string, _ bool) bool {
+			return slices.ContainsFunc(acts, func(a blockAct) bool {
+				return a.kind != "block" && tookPart(a.first, id, ref, a.depth)
+			})
+		})
 		if len(possible) == 0 {
 			deny(code)
 		}
-		for _, x := range entries {
+		for _, x := range written[id] {
 			by := [2]string{x.who, x.kind}
-			wrote[by] = append(wrote[by], written{x.depth, possible})
+			wrote[by] = append(wrote[by], writing{x.depth, possible})
 		}
+		before := activeOf(e.Ancestry[order[acts[0].depth-1]])
+		lay := place{whole: slices.ContainsFunc(acts, func(a blockAct) bool { return a.kind == "withdrawn" })}
+		for ref := range possible {
+			lay.scopes = append(lay.scopes, e.Scopes[before[ref]])
+		}
+		lifted[id] = lay
 	}
 	for i, p := range past.log {
 		if p.Kind == reported || p.Kind == blockDisposed || p.Kind == blockReviewed {
-			require(slices.ContainsFunc(wrote[[2]string{p.Actor, p.Kind}], func(w written) bool {
+			require(slices.ContainsFunc(wrote[[2]string{p.Actor, p.Kind}], func(w writing) bool {
 				return w.targets[p.Proposal] && c.within(i, w.depth, w.depth)
 			}))
 		}
 	}
+	return lifted
 }
 
 // checkRenderingIndependence is format 2a's check: it recorded what governed
@@ -793,9 +882,10 @@ func snapshotOrder(raw any, e proof, head string) []string {
 
 // checkIndependence refuses unless the evidence is a genuine history and its
 // judgments were independent. raw is the generic evidence its digests are taken
-// over, artifacts are the released ones and findings those still in force.
-func checkIndependence(raw any, e proof, head string, artifacts map[string]Artifact, counted []string,
-	universes map[string][]string, findings map[string]Finding, reviewCode, decisionCode string) {
+// over, artifacts are the released ones, omitted the IDs a partial release
+// discloses and findings those still in force. It returns what validReviewTiers needs.
+func checkIndependence(raw any, e proof, head string, artifacts map[string]Artifact, omitted, counted []string,
+	universes map[string][]string, findings map[string]Finding, reviewCode, decisionCode string) *transitions {
 	order := snapshotOrder(raw, e, head)
 	depth := map[string]int{}
 	for d, h := range order {
@@ -826,12 +916,14 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 	past := newHistory(e.Log, e.Proposals, decisionCode)
 
 	// The chain, act by act.
-	type place struct{ profile, source, occurrence string }
-	owners := map[place][]string{} // released artifacts holding an occurrence
+	type spot struct{ profile, source, occurrence string }
+	released := map[[2]string]bool{}
+	owners := map[spot][]string{} // released artifacts holding an occurrence
 	for _, a := range keys(artifacts) {
 		artifact := artifacts[a]
+		released[[2]string{artifact.Profile, artifact.Source}] = true
 		for o := range set(artifact.Occurrences) {
-			where := place{artifact.Profile, artifact.Source, o}
+			where := spot{artifact.Profile, artifact.Source, o}
 			owners[where] = append(owners[where], a)
 		}
 	}
@@ -893,11 +985,15 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		require(strictlySorted(plan.Distinctness) && len(plan.Distinctness) == past.distinctions(ref, cut))
 		reached := map[string]int{}
 		for o, tier := range least {
-			for _, a := range owners[place{p.Profile, p.Source, o}] {
+			for _, a := range owners[spot{p.Profile, p.Source, o}] {
 				reached[a] = max(reached[a], tier)
 			}
 		}
 		listed := map[string]*string{}
+		for _, affected := range plan.Affected { // on the released profile and source: released or disclosed
+			_, declared := artifacts[affected.ID]
+			require(!released[slot] || declared || slices.Contains(omitted, affected.ID))
+		}
 		for i, affected := range plan.Affected {
 			if _, released := artifacts[affected.ID]; released {
 				require(reached[affected.ID] > 0 && affected.Tier >= reached[affected.ID])
@@ -978,7 +1074,7 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		require(c.since[d] == cut && c.until[d] == cut+1)
 	}
 
-	checkBlocks(e, order, raised, blocks, past, c, findings, decisionCode)
+	lifted := checkBlocks(e, order, raised, blocks, past, c, findings, decisionCode)
 	for i, p := range past.log {
 		if p.Kind == retained || p.Kind == retentionReviewed {
 			end, over := ended[p.Proposal]
@@ -989,7 +1085,7 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		}
 	}
 
-	listing := newTransitions(raw, e, findings, order)
+	listing := newTransitions(raw, e, findings, lifted, order)
 	for _, first := range counted {
 		a := e.Reviews[first].Artifact
 		artifact, line := at(artifacts, a), lines[a]
@@ -1039,15 +1135,15 @@ func checkIndependence(raw any, e proof, head string, artifacts map[string]Artif
 		}
 		require(slices.Equal(since, by))
 	}
+	return listing
 }
 
 // validReviewTiers requires a review below full to answer exactly one change,
-// listed, at no lower a tier than it required. A finding raised and lifted in
-// between leaves no record in the bundle, so this is a lower bound on what
-// qualification required.
-func validReviewTiers(raw any, e proof, head string, artifacts map[string]Artifact, counted []string,
-	findings map[string]Finding) bool {
-	listing := newTransitions(raw, e, findings, snapshotOrder(raw, e, head))
+// listed, at no lower a tier than it required. Whether a finding raised and lifted
+// in between reached the artifact cannot always be told, so this is a lower bound
+// on what qualification required.
+func validReviewTiers(listing *transitions, artifacts map[string]Artifact, counted []string) bool {
+	e := listing.e
 	for _, ref := range counted {
 		for review := at(e.Reviews, ref); review.Tier < Full; review = at(e.Reviews, ref) {
 			require(review.Prior != nil)

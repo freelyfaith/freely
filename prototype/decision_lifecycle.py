@@ -645,15 +645,15 @@ def _check_named_reviews(plans, made, prior):
 class _Transitions:
     """Which transitions a review had to take into account (RFD 0002 §7)."""
 
-    def __init__(self, evidence, findings):
-        self.evidence, self.findings = evidence, findings
+    def __init__(self, evidence, findings, lifted):
+        self.evidence, self.findings, self.lifted = evidence, findings, lifted
         self.tiers = {h: dict(a["materiality"]["tiers"]) for h, a in evidence["adoptions"].items()}
 
     def relevant(self, h, artifact):
         """The entry a review lists for `h`, None if it lists none, or "unknown".
 
-        A finding no longer in force is not in the bundle, so whether raising or
-        lifting it reached this artifact cannot be told.
+        A finding no longer in force is not in the bundle. Whether raising or lifting
+        it reached this artifact is known only where the scopes it can lie in settle it.
         """
         snap = self.evidence["ancestry"][h]
         kind, subject, materiality = snap["disposition"][:3]
@@ -666,8 +666,23 @@ class _Transitions:
         elif subject in self.findings:
             moved = _touches(self.findings[subject], artifact)
         else:
-            return "unknown"
+            moved = self._reached(subject, artifact)
+            if moved is None:
+                return "unknown"
         return [h, None, None] if moved else None
+
+    def _reached(self, finding, artifact):
+        targets, whole = self.lifted[finding]
+        answers = set()
+        for scope in targets:
+            shared = set(scope["included"]) & set(artifact["occurrences"])
+            if (scope["profile"], scope["source"]) != (artifact["profile"], artifact["source"]) or not shared:
+                answers.add(False)
+            elif whole or len(shared) == len(scope["included"]):
+                answers.add(True)
+            else:
+                return None
+        return answers.pop() if len(answers) == 1 else None
 
     def listed(self, review, artifact, order, depth, start=None):
         """Whether a review lists exactly what changed since depth `start`.
@@ -702,9 +717,10 @@ def _check_blocks(blocks, chain, order, history, clock, findings, scopes, refusa
     `blocks` maps a finding to its acts in order: (depth, act, first actor, second).
     A finding no longer in force is not in the bundle, so its decision is inferred:
     one must exist that was in force, whose log has each actor's entry in time, and
-    in whose lineage those who lifted the block were independent.
+    in whose lineage those who lifted the block were independent. Returns, for each
+    finding, the scopes it can lie in and whether it covered the whole of its scope.
     """
-    wrote, revised = {}, {}
+    wrote, revised, concerned, written = {}, {}, {}, {}
 
     def revises(ref):
         if ref not in revised:
@@ -756,21 +772,52 @@ def _check_blocks(blocks, chain, order, history, clock, findings, scopes, refusa
                         return False
             return True
 
-        possible = {t for t in possible if independent(t)}
+        concerned[finding] = {t for t in possible if independent(t)}
+        written[finding] = entries
+
+    # The chain also orders acts the log does not: it keeps only the first of
+    # identical entries, and may end before the last. A steward who had raised a
+    # finding, or reviewed the lifting of one, had taken part in its decision.
+    parts = {}  # actor -> {finding: depth of the first such part}
+    for finding, acts in blocks.items():
+        for depth, act, first, second in acts:
+            parts.setdefault(first if act == "block" else second, {}).setdefault(finding, depth)
+
+    def joined(x, t, depth):
+        """No distinction the log shows could have separated the two by then."""
+        if _key(history.proposals[x]) != _key(history.proposals[t]):
+            return False
+        since, until = clock.since(depth), clock.until(depth)
+        return (x == t or x in history.ancestors(t, since) or t in history.ancestors(x, since)
+                or (until is not None and history.split.get(frozenset((x, t)), until) >= until))
+
+    def took_part(steward, finding, t, depth):
+        return any(when < depth and (other == finding or all(joined(x, t, depth) for x in concerned[other]))
+                   for other, when in parts.get(steward, {}).items())
+
+    lifted = {}
+    for finding, acts in blocks.items():
+        possible = {t for t in concerned[finding] if not any(
+            act != "block" and took_part(steward, finding, t, depth) for depth, act, steward, _ in acts)}
         if not possible:
             raise Refusal(refusal_code)
-        for depth, who, kind in entries:
+        for depth, who, kind in written[finding]:
             wrote.setdefault((who, kind), []).append((depth, possible))
+        before = dict(chain[order[acts[0][0] - 1]]["active"])
+        lifted[finding] = ([scopes[before[t]] for t in possible], any(act == "withdrawn" for _, act, _, _ in acts))
     for at, (ref, actor, kind, _) in enumerate(history.log):
         if kind in ("reported", "block_disposed", "block_reviewed"):
             _require(any(ref in targets and clock.within(at, depth, depth)
                          for depth, targets in wrote.get((actor, kind), ())))
+    return lifted
 
 
-def _check_independence(evidence, head, artifacts, review_ids, universes, findings, review_code, decision_code):
+def _check_independence(evidence, head, artifacts, omitted, review_ids, universes, findings,
+                        review_code, decision_code):
     """Refuse unless the evidence is a genuine history and its judgments were independent.
 
-    `artifacts` are the released ones and `findings` those still in force.
+    `artifacts` are the released ones, `omitted` the IDs a partial release discloses
+    and `findings` those still in force. Returns what _valid_review_tiers needs.
     """
     proposals, scopes, adoptions = evidence["proposals"], evidence["scopes"], evidence["adoptions"]
     chain = _chain(evidence["ancestry"], head)
@@ -796,6 +843,7 @@ def _check_independence(evidence, head, artifacts, review_ids, universes, findin
     for a, artifact in artifacts.items():
         for o in artifact["occurrences"]:
             owners.setdefault((artifact["profile"], artifact["source"], o), set()).add(a)
+    released = {(a["profile"], a["source"]) for a in artifacts.values()}
     adopted_at, ended, marks = {}, {}, []  # proposal -> depth; (depth, log length)
     governance, inquiries, blocks = {}, set(), {}
     plans = {a: [] for a in artifacts}
@@ -837,6 +885,9 @@ def _check_independence(evidence, head, artifacts, review_ids, universes, findin
             for a in owners.get((proposal["profile"], proposal["source"], o), ()):
                 reached[a] = max(reached.get(a, 0), tier)
         tiers, named = dict(plan["affected"]), dict(plan["prior_reviews"])
+        # An artifact on the released profile and source is released or disclosed.
+        _require((proposal["profile"], proposal["source"]) not in released
+                 or all(a in artifacts or a in omitted for a in tiers))
         _require(all(a in reached for a in tiers if a in artifacts)
                  and all(tiers.get(a, FULL) >= tier for a, tier in reached.items()))
         for a in reached:
@@ -883,12 +934,12 @@ def _check_independence(evidence, head, artifacts, review_ids, universes, findin
     for d in adopted_at.values():  # the entry an adoption wrote divides before from after
         _require((clock.since(d), clock.until(d)) == (adoptions[order[d]]["cut"], adoptions[order[d]]["cut"] + 1))
 
-    _check_blocks(blocks, chain, order, history, clock, findings, scopes, decision_code)
+    lifted = _check_blocks(blocks, chain, order, history, clock, findings, scopes, decision_code)
     for at, (ref, _, kind, _) in enumerate(history.log):
         if kind in ("retained", "retention_reviewed"):
             _require(clock.within(at, adopted_at[ref], ended.get(ref)))
 
-    transitions = _Transitions(evidence, findings)
+    transitions = _Transitions(evidence, findings, lifted)
     for a, line in counted.items():
         artifact = artifacts[a]
         governed = [(d, ref) for ref, d in adopted_at.items()
@@ -911,16 +962,17 @@ def _check_independence(evidence, head, artifacts, review_ids, universes, findin
             _require(not oldest["transitions"] or since == {
                 d for d, listed, named in plans[a]
                 if listed and named == oldest["prior"] and d <= depth[oldest["snapshot"]]})
+    return transitions
 
 
-def _valid_review_tiers(evidence, head, artifacts, counted, findings):
+def _valid_review_tiers(evidence, head, artifacts, counted, transitions):
     """A review below full answers exactly one change, listed, at no lower a tier than it required.
 
-    A finding raised and lifted in between leaves no record in the bundle, so
-    this is a lower bound on what qualification required.
+    Whether a finding raised and lifted in between reached the artifact cannot
+    always be told, so this is a lower bound on what qualification required.
     """
     order = list(reversed(_chain(evidence["ancestry"], head)))
-    depth, transitions = {h: n for n, h in enumerate(order)}, _Transitions(evidence, findings)
+    depth = {h: n for n, h in enumerate(order)}
     for ref in counted:
         while (review := evidence["reviews"][ref])["tier"] < FULL:
             ref = review["prior"]
@@ -1853,7 +1905,7 @@ class Ledger:
         artifacts = {x: asdict(self._artifact(x)) for x in selected}
         snapshot = self._snapshots[self.head]
         findings = {fid: asdict(self._findings[fid]) for fid in snapshot.blockers}
-        self._recheck(evidence, artifacts, counted, findings)
+        self._recheck(evidence, artifacts, omitted, counted, findings)
         # Frozen bundle is captured at authorization; replay never consults live heads.
         profiles = {name: self._profile_record(name, snapshot) for name in sorted(self.profiles)}
         manifest = Manifest(self.head, profile, source, selected, tuple(approvals[x] for x in selected),
@@ -1877,16 +1929,16 @@ class Ledger:
         self.events.append(("release_fixture", ref, custodian))
         return ref
 
-    def _recheck(self, evidence, artifacts, counted, findings):
+    def _recheck(self, evidence, artifacts, omitted, counted, findings):
         """The rules replay will apply, over the evidence as it is about to be frozen."""
         evidence, artifacts, universes, findings = json.loads(
             encoded([evidence, artifacts, self.universes, findings]))
         try:
-            _check_independence(evidence, self.head, artifacts, counted, universes, findings,
-                                "independent_rendering_review_required",
-                                "independent_governing_judgment_required")
+            transitions = _check_independence(
+                evidence, self.head, artifacts, omitted, counted, universes, findings,
+                "independent_rendering_review_required", "independent_governing_judgment_required")
             valid = (_valid_review_chain(evidence["reviews"], counted)
-                     and _valid_review_tiers(evidence, self.head, artifacts, counted, findings))
+                     and _valid_review_tiers(evidence, self.head, artifacts, counted, transitions))
         except (KeyError, IndexError) as exc:
             raise Refusal("invalid_historical_independence") from exc
         if not valid:
@@ -2277,9 +2329,10 @@ def replay_frozen(payload, expected_manifest):
                 else:
                     # Only declared artifacts: an unreferenced one is never consulted.
                     declared = {a: b["artifacts"][a] for a in m["declared"]}
-                    _check_independence(b["independence"], m["snapshot"], declared, m["reviews"],
-                                        universes, findings, "non_independent_historical_review",
-                                        "non_independent_historical_decision")
+                    transitions = _check_independence(
+                        b["independence"], m["snapshot"], declared,
+                        b["partial"]["omitted"] if b["partial"] else (), m["reviews"], universes, findings,
+                        "non_independent_historical_review", "non_independent_historical_decision")
             except Refusal:
                 raise
             except (KeyError, ValueError, IndexError, StopIteration) as exc:
@@ -2345,7 +2398,7 @@ def replay_frozen(payload, expected_manifest):
         if not _valid_review_chain(chain, m["reviews"], recorded) or (
                 release_format in ("2", "3")
                 and not _valid_review_tiers(b["independence"], m["snapshot"], b["artifacts"], m["reviews"],
-                                            findings)):
+                                            transitions)):
             raise Refusal("invalid_historical_review")
         omitted = source - covered
         if (not m["partial_scope"] and omitted) or (

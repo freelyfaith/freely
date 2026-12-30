@@ -89,6 +89,14 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
 
 - **Every adoption and lift is re-checked**, not only those that touched a
   released occurrence. The lifecycle could not have written the others either.
+- **A lifting steward is also checked against the chain.** The log keeps the first
+  of identical entries and may end before the last act, so it could not show that
+  a steward had reported the finding, or taken part in another on the same
+  decision. The chain can. Where a finding fits several decisions, it bars a
+  steward only if all of them are in the lineage; anything more would refuse
+  genuine releases.
+- **A full release leaves out no artifact a plan names** on its profile and source.
+  Dropping a partial authorization would otherwise hide the omission.
 - **A released artifact may be missing from an earlier plan** if it was registered
   later. The review had proposed refusing every such omission; that would refuse
   genuine releases. An omission is refused once a review or an earlier plan shows
@@ -135,13 +143,15 @@ same act wrote or read, all compared (RFD 0002 §8.1). Choices:
 - The rules are written by hand from the lifecycle's gates. Nothing proves the
   list complete, and a new gate or record needs its rule added here as well.
 - A block raised and lifted between a review and its predecessor leaves no
-  finding in the bundle, so replay cannot see that it required a full review.
+  finding in the bundle. Replay sees that it required a full review only where the
+  scopes it can lie in settle whether it touched the artifact.
 - Retention, reopening and determination entries, and participation in proposals
   never adopted, have no other record in the bundle. Their order and independence
   are checked, but leaving one out is not detectable (a determination must leave
   its plan's count too). A reopening reviewer's rejected position is not recorded.
 - A lifted finding is not in the bundle, so which decision it concerned is known
-  only where one decision fits.
+  only where one decision fits. A steward's earlier part in it can go unseen, as
+  can any part logged after the last counted position.
 - A plan's index, scope authority, inherited materiality and determination IDs
   are digests of records the bundle does not carry, and are not checked.
 - Format 2a compared distinguished values without ignoring spacing. A 2a history

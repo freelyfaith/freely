@@ -116,6 +116,7 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 	if err != nil {
 		return nil, err
 	}
+	var listing *transitions // recorded from format 2 on
 	if format != "1" {
 		err = guard("invalid_historical_independence", func() {
 			const review, decision = "non_independent_historical_review", "non_independent_historical_decision"
@@ -129,7 +130,11 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 			for _, a := range b.Manifest.Declared {
 				declared[a] = at(b.Artifacts, a)
 			}
-			checkIndependence(evidence, b.Independence, b.Manifest.Snapshot, declared, b.Manifest.Reviews,
+			omitted := []string{}
+			if b.Partial != nil {
+				omitted = b.Partial.Omitted
+			}
+			listing = checkIndependence(evidence, b.Independence, b.Manifest.Snapshot, declared, omitted, b.Manifest.Reviews,
 				b.SourceUniverses, b.inForce(), review, decision)
 		})
 		if err != nil {
@@ -137,7 +142,7 @@ func ReplayFrozen(payload []byte, expectedManifest string) (out []byte, err erro
 		}
 	}
 	err = guard("invalid_or_missing_frozen_dependency", func() {
-		rows := reconstruct(raw, b, format)
+		rows := reconstruct(raw, b, format, listing)
 		checkClosure(raw, b, format)
 		out = canonical(map[string]any{"kind": "synthetic_rehearsal_only", "manifest": part(raw, "manifest"),
 			"artifacts": rows, "assurance": assuranceOf(format, expectedManifest, b)})
@@ -298,7 +303,7 @@ func validReviewChain(reviews map[string]Review, counted []string, predecessorsR
 	return true
 }
 
-func reconstruct(raw any, b replayBundle, format string) []any {
+func reconstruct(raw any, b replayBundle, format string, listing *transitions) []any {
 	m, snap := b.Manifest, b.Snapshot
 	check := func(condition bool, code string) {
 		if !condition {
@@ -387,8 +392,7 @@ func reconstruct(raw any, b replayBundle, format string) []any {
 		reviews = b.Independence.Reviews
 	}
 	check(validReviewChain(reviews, m.Reviews, recorded) &&
-		(format == "1" || format == "2a" || validReviewTiers(part(raw, "independence"), b.Independence,
-			m.Snapshot, b.Artifacts, m.Reviews, b.inForce())),
+		(listing == nil || validReviewTiers(listing, b.Artifacts, m.Reviews)),
 		"invalid_historical_review")
 	omitted := []string{}
 	for _, o := range universe {
