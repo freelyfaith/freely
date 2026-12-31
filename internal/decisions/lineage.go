@@ -17,6 +17,14 @@ type Participation struct {
 	Proposal, Actor, Kind, Other string
 }
 
+// UnmarshalJSON reads the reference's tuple.
+func (p *Participation) UnmarshalJSON(raw []byte) error {
+	var x [4]string
+	err := json.Unmarshal(raw, &x)
+	p.Proposal, p.Actor, p.Kind, p.Other = x[0], x[1], x[2], x[3]
+	return err
+}
+
 // MarshalJSON matches the reference's tuple.
 func (p Participation) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]string{p.Proposal, p.Actor, p.Kind, p.Other})
@@ -74,9 +82,9 @@ type party struct{ reason, actor string }
 
 // disqualified reports whether actor cannot independently satisfy requirement
 // for the given proposals.
-func (l *Ledger) disqualified(actor, requirement string, subjects map[string]bool, parties ...party) bool {
+func disqualified(log []Participation, actor, requirement string, subjects map[string]bool, parties ...party) bool {
 	barred := requirements[requirement]
-	for _, p := range l.participation {
+	for _, p := range log {
 		if p.Actor == actor && subjects[p.Proposal] && slices.Contains(barred, p.Kind) {
 			return true
 		}
@@ -86,28 +94,77 @@ func (l *Ledger) disqualified(actor, requirement string, subjects map[string]boo
 	})
 }
 
+func (l *Ledger) disqualified(actor, requirement string, subjects map[string]bool, parties ...party) bool {
+	return disqualified(l.participation, actor, requirement, subjects, parties...)
+}
+
 func (l *Ledger) participate(p Participation) {
 	if !slices.Contains(l.participation, p) {
 		l.participation = append(l.participation, p)
+		on, role := l.proposals[p.Proposal], roleOf(p.Kind)
+		l.entryGrants[p] = l.held(p.Actor, role, on.Profile, on.Source, role != "contributor")
 	}
 }
 
-func (l *Ledger) sameKey(a, b string) bool {
-	p, q := l.proposals[a], l.proposals[b]
+// The lineage rules are pure functions of retained records, shared by the
+// ledger and frozen replay.
+
+func sameKey(proposals map[string]Proposal, a, b string) bool {
+	p, q := proposals[a], proposals[b]
 	return p.Profile == q.Profile && p.Source == q.Source && p.Rule == q.Rule
 }
 
-// ancestors is the supersedes chain of ref within its rule key.
-func (l *Ledger) ancestors(ref string) []string {
+// ancestorsOf is the supersedes chain of ref within its rule key.
+func ancestorsOf(proposals map[string]Proposal, ref string) []string {
 	seen := []string{}
-	for parent := value(l.proposals[ref].Supersedes); parent != ""; parent = value(l.proposals[parent].Supersedes) {
-		if _, known := l.proposals[parent]; !known || parent == ref || slices.Contains(seen, parent) || !l.sameKey(parent, ref) {
+	for parent := value(proposals[ref].Supersedes); parent != ""; parent = value(proposals[parent].Supersedes) {
+		if _, known := proposals[parent]; !known || parent == ref || slices.Contains(seen, parent) ||
+			!sameKey(proposals, parent, ref) {
 			break
 		}
 		seen = append(seen, parent)
 	}
 	return seen
 }
+
+// lineageOf is the other proposals whose findings and participation apply to ref.
+func lineageOf(proposals map[string]Proposal, log []Participation, ref string) map[string]bool {
+	separated := map[string]bool{}
+	for _, p := range log {
+		if p.Kind != distinguished {
+			continue
+		}
+		if p.Proposal == ref {
+			separated[p.Other] = true
+		}
+		if p.Other == ref {
+			separated[p.Proposal] = true
+		}
+	}
+	mine := ancestorsOf(proposals, ref)
+	out := map[string]bool{}
+	for other := range proposals {
+		if other != ref && sameKey(proposals, other, ref) && (!separated[other] ||
+			slices.Contains(mine, other) || slices.Contains(ancestorsOf(proposals, other), ref)) {
+			out[other] = true
+		}
+	}
+	for _, a := range mine {
+		out[a] = true
+	}
+	return out
+}
+
+// familyOf is lineage plus ref itself.
+func familyOf(proposals map[string]Proposal, log []Participation, ref string) map[string]bool {
+	out := lineageOf(proposals, log, ref)
+	out[ref] = true
+	return out
+}
+
+func (l *Ledger) sameKey(a, b string) bool { return sameKey(l.proposals, a, b) }
+
+func (l *Ledger) ancestors(ref string) []string { return ancestorsOf(l.proposals, ref) }
 
 func (l *Ledger) distinct(a, b string) bool {
 	for _, d := range l.distinctness {
@@ -118,39 +175,26 @@ func (l *Ledger) distinct(a, b string) bool {
 	return false
 }
 
-// lineage is the other proposals whose findings and participation apply to ref.
 func (l *Ledger) lineage(ref string) map[string]bool {
-	mine := l.ancestors(ref)
-	out := map[string]bool{}
-	for other := range l.proposals {
-		if other != ref && l.sameKey(other, ref) &&
-			(!l.distinct(ref, other) || slices.Contains(mine, other) || slices.Contains(l.ancestors(other), ref)) {
-			out[other] = true
-		}
-	}
-	for _, a := range mine {
-		out[a] = true
-	}
-	return out
+	return lineageOf(l.proposals, l.participation, ref)
 }
 
-// family is lineage plus ref itself.
 func (l *Ledger) family(ref string) map[string]bool {
-	out := l.lineage(ref)
-	out[ref] = true
-	return out
+	return familyOf(l.proposals, l.participation, ref)
 }
 
-// equivalents is ref and every proposal restating the same value on its rule key.
-func (l *Ledger) equivalents(ref string) map[string]bool {
+// equivalentsOf is ref and every proposal restating the same value on its rule key.
+func equivalentsOf(proposals map[string]Proposal, ref string) map[string]bool {
 	out := map[string]bool{}
-	for other, q := range l.proposals {
-		if l.sameKey(other, ref) && restated(q.Value) == restated(l.proposals[ref].Value) {
+	for other, q := range proposals {
+		if sameKey(proposals, other, ref) && restated(q.Value) == restated(proposals[ref].Value) {
 			out[other] = true
 		}
 	}
 	return out
 }
+
+func (l *Ledger) equivalents(ref string) map[string]bool { return equivalentsOf(l.proposals, ref) }
 
 // selection is who adjudicated a record, and how much participation preceded it.
 type selection struct {
@@ -160,6 +204,18 @@ type selection struct {
 
 // MarshalJSON matches the reference's tuple.
 func (s selection) MarshalJSON() ([]byte, error) { return json.Marshal([]any{s.Who, s.Cut}) }
+
+// UnmarshalJSON reads the reference's tuple.
+func (s *selection) UnmarshalJSON(raw []byte) error {
+	var x [2]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &s.Who); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[1], &s.Cut)
+}
 
 // adoption freezes what was known when a steward adopted, so that a release can
 // re-check the act as it stood.

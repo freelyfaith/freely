@@ -62,7 +62,7 @@ def state(ledger):
         "scope_authority": ledger._scope_authority,
         "materiality_heads": ledger._materiality_heads,
         "review_heads": ledger._review_heads, "adjudicated": ledger._adjudicated, "adoptions": ledger._adoptions,
-        "participation": ledger._participation, "review_cuts": ledger._review_cuts,
+        "participation": ledger._participation, "block_cuts": ledger._block_cuts, "grants": ledger.grants, "review_cuts": ledger._review_cuts,
         "transitions": ledger._transitions, "questions": ledger._questions,
         "observations": ledger._observations,
         "observation_ids": ledger._observation_ids,
@@ -142,6 +142,10 @@ class Recorder:
                 call["tiers"] = dict(call["tiers"])
             step = {"op": name, "args": plain(call)}
             before = digest(state(ledger))
+            # Likewise a test that writes records directly, past every gate: the
+            # state is no longer one the recorded calls produced.
+            if before != (trace["steps"][-1]["state"] if trace["steps"] else trace["state"]):
+                trace["injected"] = True
             self.depth += 1
             try:
                 result = original(*bound.args, **bound.kwargs)
@@ -1004,7 +1008,109 @@ def later_successor_resolves_block():
     l.assignment(l.head, "P", SOURCE, "g1")
 
 
+# --- partial authorization, release, export and replay ------------------------
+
+def release(l, refs, declared=None, custodian="release-custodian", reason=None, part=None, profile="P", head=None):
+    declared = list(refs) if declared is None else declared
+    return l.compile_candidate(l.head if head is None else head, profile, SOURCE, declared, list(refs.values()),
+                               custodian, reason, part)
+
+
+def approvals(l, profile="P"):
+    return {f"{profile}:{o}": review(l, f"{profile}:{o}", "content " + o) for o in IDS}
+
+
+def release_gates():
+    l = based()
+    refs = approvals(l)
+    both, one = list(refs), {"P:g1": refs["P:g1"]}
+    refuses("stale_governance", release, l, refs, head="old")
+    refuses("unauthorized:release", release, l, refs, custodian="steward")
+    for declared in ([], ["P:g1", "P:g1"], ["Q:g1"], ["absent"]):
+        refuses("invalid_release_scope", release, l, refs, declared=declared)
+    refuses("implicit_omission", release, l, one, reason="r")
+    refuses("implicit_omission", release, l, one, part="")
+    refuses("invalid_or_stale_partial_scope", release, l, one, part="absent")
+    refuses("invalid_partial_scope", release, l, refs, reason="r")
+    refuses("invalid_partial_scope", release, l, refs, part="absent")
+    refuses("invalid_release_review", release, l, {"P:g1": "absent"}, declared=both)
+    refuses("invalid_release_review", release, l, {"a": refs["P:g1"], "b": refs["P:g1"]}, declared=both)
+    refuses("missing_or_extra_review", release, l, one, declared=both)
+    refuses("unauthorized:release", release, l, refs, profile="Z")
+    manifest = release(l, refs)
+    assert release(l, refs) == manifest
+    release(l, refs, reason="", part="")  # empty strings are recorded, not omitted
+    l.export_release(manifest)
+    l.replay(manifest)
+    refuses("unknown_or_invalid_manifest", l.export_release, "absent")
+    refuses("unknown_or_invalid_manifest", l.replay, "absent")
+    review(l, "P:g1", disposition="rejected", reason="r")
+    refuses("non_effective_rendering_review", release, l, refs)
+    successor(l, "D@2", "B", "D@1")
+    refuses("stale_rendering_binding", release, l, refs)
+    l.replay(manifest)
+
+
+def release_partial():
+    l = based()
+    refs = approvals(l)
+    one = {"P:g1": refs["P:g1"]}
+    a = l.authorize_partial
+    refuses("stale_governance", a, "old", "P", SOURCE, ["P:g1"], "nobody", "")
+    refuses("unauthorized:steward", a, l.head, "P", SOURCE, [], "agent", "")
+    refuses("invalid_release_scope", a, l.head, "P", SOURCE, [], "steward", "")
+    refuses("invalid_partial_scope", a, l.head, "P", SOURCE, ["P:g1"], "steward", " \x1c")
+    refuses("invalid_partial_scope", a, l.head, "P", SOURCE, ["P:g1", "P:unrelated"], "steward", "r")
+    part = a(l.head, "P", SOURCE, ["P:g1"], "steward", "omit one")
+    refuses("invalid_or_stale_partial_scope", release, l, one, reason="other", part=part)
+    refuses("invalid_or_stale_partial_scope", release, l, {"P:unrelated": refs["P:unrelated"]}, part=part)
+    manifest = release(l, one, reason="omit one", part=part)
+    l.export_release(manifest)
+    l.replay(manifest)
+    review(l, "P:g1", "revised")
+    refuses("invalid_or_stale_partial_scope", release, l, one, part=part)
+    l.register_artifact(Artifact("P:dup", "P", SOURCE, ("g1",)))
+    refuses("ambiguous_source_coverage", a, l.head, "P", SOURCE, ["P:g1", "P:dup"], "steward", "r")
+    bare = Ledger({SOURCE: IDS}, fixture_grants(SOURCE), [Artifact("P:g1", "P", SOURCE, ("g1",))])
+    only = {"P:g1": review(bare, "P:g1")}
+    refuses("incomplete_declared_source_coverage", release, bare, only)
+    release(bare, only, part=bare.authorize_partial(bare.head, "P", SOURCE, ["P:g1"], "steward", "no slot"))
+
+
+def release_history():
+    """Carried-forward, blocked, adjudicated and retained history inside one release."""
+    l = world((grant("source-reviewer-4", "source_reviewer"),))
+    l.propose(proposal("D@1"))
+    a, b = scope(l, "D@1"), scope(l, "D@1", IDS, "source-reviewer-2")
+    l.adjudicate_scope("D@1", a, [a, b], "source-reviewer-3", "synthetic")
+    _, _, plan = planned(l, proposal("D@1-other"))
+    plan = digest(l.preview_impact("D@1", a, l.head))
+    low = l.confirm_materiality(plan, "source-reviewer")
+    high = l.confirm_materiality(plan, "source-reviewer-2", {"P:g1": FULL})
+    l.adjudicate_materiality(plan, high, [low, high], "source-reviewer-4", "synthetic")
+    l.adopt(plan, high, "steward", l.head)
+    refs = approvals(l)
+    first = release(l, refs)
+    successor(l, "D@2", "A", "D@1")
+    refs["P:g1"] = review(l, "P:g1", "content g1", MECHANICAL)
+    second = release(l, refs)
+    f = block(l, "D@2")
+    refuses("blocking_finding", release, l, refs)
+    part = l.authorize_partial(l.head, "P", SOURCE, ["P:unrelated"], "steward", "omit blocked")
+    release(l, {"P:unrelated": refs["P:unrelated"]}, part=part)
+    release(l, approvals(l, "Q"), profile="Q")
+    resolve(l, f)
+    q = inquiry(l, "D@2", "keep")
+    l.consider(q, "steward", "retained", "r", "source-reviewer")
+    refs["P:g1"] = review(l, "P:g1", "content g1")
+    third = release(l, refs)
+    for manifest in (first, second, third):
+        l.export_release(manifest)
+        l.replay(manifest)
+
+
 SCRIPTS = (
+    release_gates, release_partial, release_history,
     block_gates, block_dispositions, withdrawal_and_successor, blocker_survives_replanning_and_adoption,
     retention_of_blocked_target, qualify_gates, rendering_independence, change_then_revert,
     relevant_and_unrelated_history, unrelated_adoptions_keep_reviews, mixed_scope_reviews,
@@ -1029,6 +1135,46 @@ GATE_REPLACED = {
     _RECHECK + "counted_source_judgments#2",
     _RECHECK + "the_adjudicator_who_made_a_judgment_count#1",
     _RECHECK + "the_adopting_steward#1",
+    *("test_release_records.ReleaseRecordTests.test_T44_A11_compile_refuses_a_block_lifted_by_a_participant"
+      f"#{n}" for n in range(1, 4)),
+    *("test_release_records.ReleaseRecordTests."
+      f"test_T44_A11_compile_refuses_a_steward_lifting_what_it_took_part_in#{n}" for n in (2, 4, 6, 8)),
+    *(f"test_release_authority.LateLiftTests.test_T45_{name}" for name in (
+        *(f"a_sibling_restating_the_value_bars_the_steward#{n}" for n in range(1, 5)),
+        *(f"a_sibling_nobody_distinguished_bars_the_steward#{n}" for n in (1, 2)),
+        "a_distinction_made_after_the_lift_does_not_excuse_it#1",
+        *(f"limit_a_log_put_in_another_order_is_the_genuine_release_of_that_order#{n}" for n in (1, 2)),
+        "the_finding_says_which_decision_it_concerned#1", "the_block_reviewer_is_judged_the_same_way#1")),
+    *("test_release_authority.AuthorityTests."
+      f"test_T46_a_grant_given_afterwards_does_not_cover_an_earlier_judgment#{n}" for n in range(1, 5)),
+}
+# Tests that write a review record into the ledger to prove the release re-checks
+# it. No call produced that state, so another implementation cannot reproduce it.
+# Go covers these attacks with its own injected records. The ledger has no operation
+# that changes an appointment, so tests of what a release remembers replace the table.
+_INJECTED = "test_lineage_and_independence.CompilerTests.test_T36_compiler_"
+STATE_INJECTED = {
+    _INJECTED + "checks_the_predecessor_a_lower_tier_relies_on#1",
+    _INJECTED + "rechecks_an_injected_non_independent_review#1",
+    *(f"test_release_strictness.StrictReadingTests.test_T41_I5_compile_refuses_the_same_injected_reviews#{n}"
+      for n in range(1, 5)),
+    *(f"test_release_independence.ReleaseIndependenceTests.test_T42_{name}#1" for name in (
+        "C1_a_predecessor_review_is_tied_the_same_way",
+        "C1_an_approval_moved_to_an_ungoverned_snapshot_is_refused",
+        "C1_an_equal_binding_does_not_hide_a_superseded_decision",
+        "I3_an_exclusion_is_not_lifted_by_a_non_independent_distinction",
+        "M1_a_review_tier_cannot_undercut_an_adopted_materiality",
+        "M4_a_mechanical_review_keeps_the_content")),
+    "test_release_independence.ReleaseHistoryTests.test_T43_an_adoption_is_logged_exactly_once#1",
+    "test_release_authority.LateLiftTests."
+    "test_T45_limit_a_log_put_in_another_order_is_the_genuine_release_of_that_order#1",
+    "test_release_authority.AuthorityTests.test_T46_a_release_keeps_the_grants_its_judgments_were_made_under#1",
+    "test_release_authority.AuthorityTests.test_T46_a_narrower_grant_held_later_does_not_replace_the_one_used#1",
+    "test_release_authority.AuthorityTests."
+    "test_T46_repeating_a_judgment_keeps_the_grant_it_was_first_made_under#1",
+    *(f"test_release_authority.AuthorityTests.test_T46_a_grant_given_afterwards_does_not_cover_an_earlier_judgment#{n}"
+      for n in range(1, 5)),
+    "test_release_authority.ProfileIdentityTests.test_T47_an_appointment_changes_the_revision_and_no_dependency#1",
 }
 
 
@@ -1047,19 +1193,24 @@ def run_reference_tests(recorder):
         raise SystemExit("reference tests failed during export:\n" + log.getvalue())
 
 
-def build_suite():
+def record(scripts=SCRIPTS):
+    """Run every scenario; return the recorder and its exportable traces."""
     with Recorder() as recorder:
         run_reference_tests(recorder)
-        for script in SCRIPTS:
+        for script in scripts:
             recorder.label = "adversarial:" + script.__name__
             script()
             if not recorder.counts.get(recorder.label):
                 raise AssertionError("script produced no trace: " + script.__name__)
-    kept = [t for t in recorder.traces if "bypassed" not in t]
-    excluded = {t["name"] for t in recorder.traces if "bypassed" in t}
-    if excluded != GATE_REPLACED:
-        raise SystemExit(f"unexpected gate-replaced traces: {sorted(excluded ^ GATE_REPLACED)}")
-    return {"kind": KIND, "traces": kept}
+    for mark, pinned in (("bypassed", GATE_REPLACED), ("injected", STATE_INJECTED)):
+        excluded = {t["name"] for t in recorder.traces if mark in t}
+        if excluded != pinned:
+            raise SystemExit(f"unexpected {mark} traces: {sorted(excluded ^ pinned)}")
+    return recorder, [t for t in recorder.traces if "bypassed" not in t and "injected" not in t]
+
+
+def build_suite():
+    return {"kind": KIND, "traces": record()[1]}
 
 
 if __name__ == "__main__":

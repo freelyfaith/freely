@@ -67,6 +67,7 @@ func (l *Ledger) ConfirmMateriality(planID, reviewer string, tiers map[string]in
 	}
 	l.materiality[id], l.materialityHeads[planID] = judgment, next
 	l.participate(Participation{p.Ref, reviewer, assessed, ""})
+	l.authorize(id, p.Profile, p.Source, acting{reviewer, "source_reviewer"})
 	return id, nil
 }
 
@@ -138,6 +139,9 @@ func (l *Ledger) AdjudicateMaterialityAt(planID string, selected *string, expect
 		return "", err
 	}
 	l.materiality[id], l.materialityHeads[planID] = chosen, []string{id}
+	if tiers != nil {
+		l.authorize(id, p.Profile, p.Source, acting{reviewer, "source_reviewer"})
+	}
 	l.selectAdjudicated(p.Ref, id, reviewer)
 	return id, nil
 }

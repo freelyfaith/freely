@@ -33,4 +33,7 @@ jobs:
           python3 -m prototype.go_conformance > "$RUNNER_TEMP/freely-fixtures.json"
           go run ./cmd/freely fixture-check < "$RUNNER_TEMP/freely-fixtures.json"
           python3 -m prototype.go_trace_conformance > "$RUNNER_TEMP/freely-traces.json"
-          go run ./cmd/freely trace-check < "$RUNNER_TEMP/freely-traces.json"
+          go build -o "$RUNNER_TEMP/freely" ./cmd/freely
+          "$RUNNER_TEMP/freely" trace-check --bundles "$RUNNER_TEMP/freely-bundles.json" < "$RUNNER_TEMP/freely-traces.json"
+          python3 -m prototype.go_release_conformance --freely "$RUNNER_TEMP/freely" \
+            --bundles "$RUNNER_TEMP/freely-bundles.json" --stride 10 --fuzz 1000

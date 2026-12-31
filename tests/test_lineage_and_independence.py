@@ -405,9 +405,9 @@ class ReleaseDecisionTests(Base):
             with self.assertRaisesRegex(Refusal, "^invalid_historical_independence$"):
                 replay_frozen(payload, manifest)
 
-        for kind, who in (("scoped", "steward"), ("authored", R1)):
+        for kind, who in (("scoped", "steward"), ("adjudicated", "agent")):
             def mutate(b, e):
-                e["log"].insert(0, ["D@1", who, kind, ""])
+                e["log"].insert(2, ["D@1", who, kind, ""])  # just after D@1 was scoped
                 e["cuts"] = {r: c + 1 for r, c in e["cuts"].items()}
                 for record in e["adoptions"].values():
                     record["cut"] += 1
@@ -778,6 +778,7 @@ class CompilerTests(Base):
         forged = replace(l._reviews[base], reviewer="steward", prior=base)
         ref = digest(forged)
         l._reviews[ref], l._review_heads["P:g1"] = forged, ref
+        l._review_cuts[ref] = l._review_cuts[base]  # recorded where qualify would have
         successor(l, "D@2", "A", "D@1")
         carried = review(l, "P:g1", tier=MECHANICAL)
         self.refused(l, "independent_rendering_review_required", self.release, l,
@@ -800,7 +801,8 @@ class CompilerTests(Base):
         # A consistently re-committed bundle still cannot count a participant.
         bad = json.loads(frozen)
         rid = bad["manifest"]["reviews"][0]
-        bad["independence"]["log"].append(["D@1", "rendering-reviewer", "scoped", ""])
+        bad["independence"]["log"] += [["D@1", "steward", "retained", ""],
+                                       ["D@1", "rendering-reviewer", "retention_reviewed", ""]]
         bad["independence"]["cuts"][rid] = len(bad["independence"]["log"])
         bad["manifest"]["independence"] = digest(bad["independence"])
         with self.assertRaisesRegex(Refusal, "^non_independent_historical_review$"):

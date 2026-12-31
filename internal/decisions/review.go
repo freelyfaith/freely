@@ -30,6 +30,14 @@ func (t TransitionRef) MarshalJSON() ([]byte, error) {
 	return json.Marshal(transition{t.Head, t.Plan, t.Materiality}.record())
 }
 
+// UnmarshalJSON reads the reference's tuple.
+func (t *TransitionRef) UnmarshalJSON(raw []byte) error {
+	var x [3]*string
+	err := json.Unmarshal(raw, &x)
+	t.Head, t.Plan, t.Materiality = value(x[0]), value(x[1]), value(x[2])
+	return err
+}
+
 const approved = "approved"
 
 // binding commits to the artifact and the exact decisions governing each of its
@@ -190,5 +198,6 @@ func (l *Ledger) Qualify(artifactID, content, reviewer, expected string, tier in
 	}
 	l.reviews[id], l.reviewHeads[a.ID] = review, id
 	l.reviewCuts[id] = len(l.participation)
+	l.authorize(id, a.Profile, a.Source, acting{reviewer, "rendering_reviewer"})
 	return id, nil
 }

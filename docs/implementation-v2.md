@@ -65,60 +65,88 @@ verification of the event chain. The fixture slice exercises one transition only
 In particular its preview is labeled minimum impact, **not an adoption-ready plan**
 and has no approval path.
 
-## Lifecycle ledger (#17, parts 1 and 2 of 3)
+## Lifecycle ledger, release and replay (#17)
 
 `internal/decisions.Ledger` ports the reference's grants, artifact index,
 immutable records, proposal disposition, scope and materiality confirmation and
 adjudication, impact planning with inherited materiality, reconsideration,
 adoption, exact resolution, blocking findings and their disposition (retained,
 withdrawn tombstone, resolved by successor), rendering review bound to the exact
-governing decisions, and the dependency-history minimum review tier, plus
-decision lineage, scope settlements, distinctness, reconsideration and contextual
+governing decisions, the dependency-history minimum review tier, decision
+lineage, scope settlements, distinctness, reconsideration and contextual
 independence ([engineering decision 0002](decisions/0002-decision-lineage-and-independence.md),
-RFD 0002 §3.3). Release
-assembly, export and replay are not ported. It is in-memory, unauthenticated and not safe for
-concurrent use. Fixture success is engineering evidence only.
+RFD 0002 §3.3), and partial authorization, release compilation, frozen export
+and ledger-free replay (§8, §8.1;
+[engineering decision 0003](decisions/0003-release-closure-and-formats.md)).
+Exported bundles are byte-identical to the reference's. It is in-memory, unauthenticated and not safe for concurrent use. A
+compiled manifest is a synthetic rehearsal record, not a release of anything.
+Fixture success is engineering evidence only.
 
 ```sh
 python3 -m prototype.go_trace_conformance > /tmp/freely-traces.json
-go run ./cmd/freely trace-check < /tmp/freely-traces.json
+go build -o /tmp/freely ./cmd/freely
+/tmp/freely trace-check --bundles /tmp/freely-bundles.json < /tmp/freely-traces.json
+python3 -m prototype.go_release_conformance --freely /tmp/freely --bundles /tmp/freely-bundles.json
+/tmp/freely replay --manifest <manifest id> < bundle.json
 ```
 
-The exporter wraps the Python `Ledger` from outside, runs the existing
+`replay` takes the bundle on stdin. The expected manifest ID must come from
+somewhere other than the bundle. A successful replay reports three separate
+things: content integrity relative to that ID (with the release format, anything
+the format does not commit to, and unverified supplementary material);
+authenticity, which is not established because nothing is signed; and approval,
+meaning only recorded fixture checks, not real-world qualification. For the
+current format those include that each counted judgment names the grant it was
+made under. Fixture grants are sufficient for synthetic exercises only; no
+non-synthetic release is permitted before
+[#25](https://github.com/freelyfaith/freely/issues/25).
+
+The trace exporter wraps the Python `Ledger` from outside, runs the existing
 unit tests plus adversarial scripts, and records every outermost call: arguments,
 result digest or refusal code, and a canonical state digest afterwards. Go must
-match every step. A trace reaching an unported operation (`authorize_partial`,
-`compile_candidate`, `export_release`, `replay`) is reported as truncated there,
-never as passed; any other unknown operation is a failure. A ledger on which a
-test replaces a gate is no longer the reference and is left out of the export
-(currently four). Currently 153 traces
-pass in full and 30 are truncated, all at `compile_candidate`, so reference
-scenarios after that point are **not yet compared**. These include the reference
-T11, T17, T18 and T23 tests (and T09, T10, T13, T20, T24 and T25), so their
-acceptance rows are not fully compared until part 3, which must reach zero
-truncated traces. Comparison is against a corrected reference: a known defect is
-fixed there and tested with independent expectations, never pinned as parity.
+match every step; no operation is deferred, and a step that is not compared fails
+the check. No step is skipped.
 
-One deliberate difference: input that the restricted encoding cannot represent
-(non-ASCII text) is refused as `unsupported_fixture_encoding`, without mutation,
-where the Python model accepts it. It is checked after every reference gate.
+Some reference test ledgers cannot be exported and are excluded by pinned name,
+so that the set cannot grow unnoticed: they replace a gate on the ledger to prove
+the release re-checks it, or write a record or grant directly into the ledger.
+Neither state can be produced by recorded calls. Go tests reproduce those attacks
+by altering its own records, with independently written expectations; they are
+not cross-language comparisons. Comparison is against a corrected reference: a
+known defect is fixed there and tested with independent expectations, never
+pinned as parity.
 
-| Acceptance ID | State of Go lifecycle ledger coverage |
+`go_release_conformance` requires the Go and reference exports to be the same
+set of bytes, replays each in a fresh process in the other language, then alters
+current and earlier-format bundles (structured and seeded random alterations,
+including type substitutions, some re-committed under a new manifest ID) and
+requires the same refusal code or output from both replayers. Neither has a
+refusal of its own, and only supplementary material may differ under an accepted
+manifest ID. Matching on the altered bundles tried does not show that the two
+agree on every possible input.
+
+One deliberate ledger difference: input that the restricted encoding cannot
+represent (non-ASCII text) is refused as `unsupported_fixture_encoding`, without
+mutation, where the Python model accepts it. It is checked after every reference
+gate.
+
+| Acceptance ID | State of Go lifecycle coverage |
 | --- | --- |
-| T01–T07, T12, T14, T21, T22, T26 | Covered for the ledger operations listed above, by replayed reference traces and Go expectations. T04 exceptions remain refused as unsupported; release consequences are deferred |
-| T08, T15, T16, T19 | Covered for ledger operations: tiers, carry-forward of unchanged bytes only, escalation, selected-review change after preview, blocked disputes and dependency-specific history. Nothing here assembles a release |
-| T23 | Partial: dependency-specific history, including the 248 targeted/mechanical cases, is covered by adversarial traces and Go expectations. The reference T23 tests stop at `compile_candidate` and are not fully compared until part 3 |
-| T09 | Partial: stale selection and unauthorized rendering reviewer. Partial scope, missing artifact and release refusal deferred |
-| T10 | Partial: fresh successor bindings. Replay of a prior manifest deferred |
-| T11 | Partial: 990/248 delta, exclusions, tiers and reviews. Omission refusal and release deferred |
-| T13 | Partial: proposal, scope, plan, governance and review identities. Manifest identity deferred |
-| T17 | Partial: negative dispositions, exact predecessor and retained history. Release ineligibility deferred |
-| T18 | Partial: scoped block, withdrawal tombstone and profile isolation for assignments and review. Release refusal deferred |
-| T25 | Partial: unauthorized, stale and blocked mutation refusal, adoption and rendering independence. Partial authorization deferred |
-| T20, T24 | Deferred to #17 part 3 |
-| T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader, release and profile-composition consequences beyond the ledger are not exercised |
-| T36 | Partial: Python compiler and frozen replay only. Go has no compiler; part 3 must port these checks and tests |
+| T01–T03, T05–T07, T12, T14, T21, T22, T26 | Covered for the operations listed above, by replayed reference traces and Go expectations |
+| T04 | Partial: overlap conflicts and independent rule keys are covered. Authorized exceptions and refinements are not implemented; every relation is refused as unsupported |
+| T08, T15, T16, T19 | Covered: tiers, carry-forward of unchanged bytes only, escalation, selected-review change after preview, blocked disputes and dependency-specific history |
+| T09, T10, T13, T17, T18, T25 | Covered for the synthetic ledger and release: implicit omission, stale approval and binding, missing and extra reviews, exact partial authorization, historical replay, distinct identities and blocked release |
+| T11 | Covered for the 1,000-occurrence synthetic cascade, including compilation. No corpus claim |
+| T20 | Covered: duplicate occurrence coverage is refused. Explicit reviewed alignment is not implemented |
+| T23 | Covered for the 248 targeted and mechanical cases and multiple relevant changes, through release |
+| T24 | Covered for both directions of export and replay, alteration and missing dependencies. It is integrity against a manifest ID held elsewhere, not authenticity or proof the history happened |
+| T32–T35 | Covered for ledger operations in Python and Go, with independent expectations. Reader and profile-composition consequences are not exercised |
+| T36 | Covered in Python and Go: compile re-checks, frozen evidence and replay, to the extent each release format froze evidence. The injected and replaced-gate cases are tested separately in each language |
+| T37–T47 | Covered in Python and Go for the synthetic release (RFD 0002 §8.1). Profile revisions are a stand-in; recorded grants are checked but not authenticated, and partial omissions are not recomputed. Limits are in decision 0003 |
 | T27–T31 | Deferred (#18 onward) |
+
+"Covered" means these synthetic fixtures. It is not authenticated authority,
+rights clearance or a qualified release.
 
 ## Discrepancies needing an owner decision
 
@@ -136,7 +164,7 @@ a limit or an open question, not accepted behaviour to preserve; see
 4. **Own-adoption challenges.** The adopting steward may decline a challenge to
    their own adoption.
 5. **Role-only acts.** Declining an inquiry, a partial outcome and inquiry
-   custody (and release custody) check roles only.
+   custody check roles only.
 6. **Reopened settlements on adopted decisions** let a successor reclassify with
    no further adjudication.
 7. **Rule-key choice.** Lineage does not cross rule keys, profiles or sources. A
@@ -151,8 +179,8 @@ The fixture Preview refuses lineage history rather than implementing it.
 | --- | --- |
 | Exact current assignment, nonapplicability vs unknown, stale head, scope/digest checks, rule-key conflicts, selected scoped blockers | Full authenticated role/grant/event authority, external review recognition, historical selection/replay |
 | One prospective transition, old/new confirmed scope union, per-artifact maximum minimum tier including mixed full/mechanical, no profile spillover | Current plan/index identity, independent materiality selections, contested/stale confirmation transitions, inherited escalations across replanning, adoption |
-| Fail-closed unsupported materiality history and blocked preview | Requalification across intervening relevant/unrelated changes, correction/negative selection, qualified partial release and frozen replay |
-| Deterministic fixture CLI, Python/Go conformance | Corpus ingestion, composition, retrieval, model calls, reader tests, compiler, rights and actual translation |
+| Fail-closed unsupported materiality history and blocked preview | Requalification across intervening relevant/unrelated changes, correction/negative selection, qualified partial release and frozen replay (ledger only) |
+| Deterministic fixture CLI, Python/Go conformance | Corpus ingestion, composition, retrieval, model calls, reader tests, production compiler, rights and actual translation |
 
 ## Work packages after this PR
 

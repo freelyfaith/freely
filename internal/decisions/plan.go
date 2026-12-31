@@ -16,6 +16,21 @@ func (d PlanDelta) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]any{d.Occurrence, d.Old, d.New})
 }
 
+// UnmarshalJSON reads the reference's tuple.
+func (d *PlanDelta) UnmarshalJSON(raw []byte) error {
+	var x [3]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &d.Occurrence); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[1], &d.Old); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[2], &d.New)
+}
+
 // PlanTier is an affected artifact and its minimum or confirmed tier.
 type PlanTier struct {
 	ID   string
@@ -24,6 +39,18 @@ type PlanTier struct {
 
 func (t PlanTier) MarshalJSON() ([]byte, error) { return json.Marshal([]any{t.ID, t.Tier}) }
 
+// UnmarshalJSON reads the reference's tuple.
+func (t *PlanTier) UnmarshalJSON(raw []byte) error {
+	var x [2]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &t.ID); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[1], &t.Tier)
+}
+
 // PriorReview is an affected artifact and its selected review at planning time.
 type PriorReview struct {
 	Artifact string
@@ -31,6 +58,18 @@ type PriorReview struct {
 }
 
 func (r PriorReview) MarshalJSON() ([]byte, error) { return json.Marshal([]any{r.Artifact, r.Review}) }
+
+// UnmarshalJSON reads the reference's tuple.
+func (r *PriorReview) UnmarshalJSON(raw []byte) error {
+	var x [2]json.RawMessage
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(x[0], &r.Artifact); err != nil {
+		return err
+	}
+	return json.Unmarshal(x[1], &r.Review)
+}
 
 // Plan is a counterfactual impact plan bound to an exact head, artifact index,
 // proposal, scope and scope authority. It grants nothing by itself.
